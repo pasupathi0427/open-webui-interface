@@ -62,6 +62,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/AddToolServerModal.svelte — `enableApps` var, init, reset, `config.enable_apps` (MCP only), "Show MCP App widgets" switch under the function filter
 - src/lib/i18n/locales/en-US/translation.json (also) — "Show MCP App widgets" and its hint
 - backend/open_webui/utils/oauth.py — dynamic client registration `client_name` 'Open WebUI' → 'Karix One' (LICENSE comment kept, plus a CUSTOM note)
+- backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
+- backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
+- backend/open_webui/main.py (also) — `install_credentials_export(async_engine)` before the OWRF sync lifespan
+- docker-compose.sso.yaml (also) — `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` (empty = off)
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -586,3 +590,28 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Files modified: backend/open_webui/utils/oauth.py
 - Config / DB: none. Already registered clients keep the old name until they are registered again: re-save the MCP connection with OAuth 2.1 (new registration), then sign in again.
 - Upstream merge: keep the LICENSE comment; re-apply the name.
+
+## [2026-11-24] Tool credentials export (COSEC username/password for another app)
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Branch: `feature/tool-credentials-export` (from release_UAT 50d55101e)
+- Requirement: another application needs each user's COSEC username and password from the tool's user valves, read through a select-only DB user, without depending on One UI's tables. A plain DB trigger can't do it: with `ENABLE_VALVE_ENCRYPTION=true` the valves are a Fernet string keyed from `WEBUI_SECRET_KEY`, which must not be shared (it also signs logins).
+- Files created:
+  - backend/open_webui/tool_credentials_export.py — off unless `TOOL_CREDENTIALS_EXPORT` (+ key) is set; PostgreSQL only. Creates `integration.user_tool_credentials` at startup (outside Alembic); upserts username + Fernet-encrypted password (separate `TOOL_CREDENTIALS_EXPORT_KEY`) on valve save, deletes the row when either field is cleared or the user is deleted. Never fails the user's save; no secrets in logs. Startup refuses a missing or invalid key.
+  - backend/scripts/export_tool_credentials.py — one-time backfill from valves saved before the export was on
+  - backend/scripts/tests/test_tool_credentials_export.py — spec parsing, field extraction, off by default, key validation, encryption round trip
+  - docs/TOOL_CREDENTIALS_EXPORT.md — settings, turning on, read-only role SQL, reading the password, turning off, upgrade check
+- Files modified: backend/open_webui/models/tools.py, backend/open_webui/models/users.py, backend/open_webui/main.py, docker-compose.sso.yaml, .env.example (see touchpoints)
+- Config added: `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` (both empty by default = off)
+- DB migration: none in Alembic; the `integration` schema and table are created at startup only when the export is on
+- Verified (local Postgres, export on only for the test processes):
+  - unit tests: 20 passed (incl. the earlier migration-script tests)
+  - backfill copied the one saved COSEC login; a real save through `Tools.update_user_valves_by_id_and_user_id` re-exported it; the password decrypts with the shared key and is not stored in plain text
+  - clearing the password removes the row; a tool not listed is ignored; deleting the user removes the rows
+  - select-only role: reads the table; `"user"` read, insert and creating tables in `public` all denied
+  - backend starts with the export on and logs `Tool credentials export enabled for: cosec_attendance`; with the variable set but no key, startup stops with a clear error
+  - test schema dropped afterwards
+- Risk / regression notes:
+  - off by default: with the variables empty nothing is created and both hooks return immediately
+  - the backfill must use One UI's `WEBUI_SECRET_KEY`. Locally, `start_windows.bat` takes the key from `backend/.webui_secret_key`, not from `.env`, so run the backfill with that key (in Docker, run it in the container)
+  - deleting a tool leaves its exported rows
+  - upstream merge: if the valve save or user delete functions change, re-apply the two calls; save the COSEC valves once and check `updated_at`
