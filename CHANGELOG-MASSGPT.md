@@ -61,6 +61,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/routers/tools.py — `mcp_app_rpc` returns 403 when the connection's widgets are off
 - src/lib/components/AddToolServerModal.svelte — `enableApps` var, init, reset, `config.enable_apps` (MCP only), "Show MCP App widgets" switch under the function filter
 - src/lib/i18n/locales/en-US/translation.json (also) — "Show MCP App widgets" and its hint
+- backend/open_webui/utils/oauth.py — dynamic client registration `client_name` 'Open WebUI' → 'Karix One' (LICENSE comment kept, plus a CUSTOM note)
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -575,3 +576,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Not changed: no `allow-same-origin` on the app frame (it would expose `localStorage.token`).
 - Verified: scratch check with the project venv — switch on returns `MCPAppResult`, off returns the identical text list; prettier passes on the Svelte and translation files; translation JSON parses.
 - Upstream merge: drop this change if upstream adds its own toggle for MCP Apps.
+
+## [2026-12-01] OAuth client name — "Karix One"
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Branch: `feature/oauth-client-name` (from release_UAT)
+- Requirement: the OAuth 2.1 consent screen for MCP servers (e.g. Atlassian) showed "Open WebUI".
+- Change: `client_name` sent during dynamic client registration is now "Karix One".
+- License basis: LICENSE branding exception (i), at most 50 end users in any rolling 30 days. One UI has about 10 users. If usage goes above 50, restore 'Open WebUI' or get an enterprise license.
+- Files modified: backend/open_webui/utils/oauth.py
+- Config / DB: none. Already registered clients keep the old name until they are registered again: re-save the MCP connection with OAuth 2.1 (new registration), then sign in again.
+- Upstream merge: keep the LICENSE comment; re-apply the name.

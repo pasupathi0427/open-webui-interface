@@ -320,3 +320,6 @@ android/
 
 # Local temporary fixtures and screenshots
 /tmp/
+
+# CUSTOM: local copies of our Workspace tools, skills, functions and system prompts (not committed)
+/owui-workspace/
