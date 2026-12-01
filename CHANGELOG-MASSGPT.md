@@ -620,3 +620,12 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Author: Pasupathi G
 - Files modified: docker-compose.sso.yaml — `postgres` port `127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432` → `${POSTGRES_HOST_PORT:-5432}:5432`, so the app reading `integration.user_tool_credentials` can connect from another machine; docs/POSTGRES_MIGRATION.md, docs/TOOL_CREDENTIALS_EXPORT.md updated (new "Network access to Postgres" section)
 - Risk / regression notes: every Postgres login, including the owner, is reachable from the network. Docker-published ports bypass ufw/firewalld; restrict 5432 to the reading app's IP in the `DOCKER-USER` chain or a security group, and use strong passwords.
+
+## [2026-12-01] Restored: tool credentials export and open Postgres port
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Branch: `feature/restore-tool-credentials-export` (from release_UAT afb0fc191)
+- Requirement: the other app needs the COSEC logins after all (see the 2026-11-24 rollback above).
+- Change: cherry-picked `574b286e1` (tool credentials export) and `c2d268cc1` (Postgres port on all interfaces) unchanged. Code, env variables, docs and tests are as described in the 2026-11-24 entries.
+- Config: `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` in `.env` (export stays off while empty); Postgres published as `${POSTGRES_HOST_PORT:-5432}:5432` on all interfaces.
+- Read-only user: `cosec_reader`, SELECT on `integration.user_tool_credentials` only (SQL in docs/TOOL_CREDENTIALS_EXPORT.md, step 3).
+- Risk (accepted by owner): a second copy of every user's COSEC password, decryptable with the export key; Postgres logins can be tried from the network, so restrict port 5432 to the reading app's IP in the `DOCKER-USER` chain or a security group, and use strong passwords for the owner and `cosec_reader`.
