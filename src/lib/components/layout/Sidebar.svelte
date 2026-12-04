@@ -24,6 +24,7 @@
 		pinnedNotes,
 		channels,
 		socket,
+		onSocketRestored,
 		config,
 		visiblePinnedModels,
 		visibleControls,
@@ -40,7 +41,9 @@
 		registerFolderRefreshHandler,
 		setAllChatsRead,
 		setChatActive,
-		setChatReadAt
+		setChatReadAt,
+		chatListView,
+		setChatListView
 	} from '$lib/stores/chatList';
 	import {
 		folderStates,
@@ -121,6 +124,8 @@
 	import Dropdown from '../common/Dropdown.svelte';
 	import DropdownMenu from '../common/DropdownMenu.svelte';
 	import CheckIcon from '../icons/Check.svelte';
+	import ChevronRight from '../icons/ChevronRight.svelte';
+	import DropdownSub from '../common/DropdownSub.svelte';
 	import ArchiveBoxIcon from '../icons/ArchiveBox.svelte';
 	import GarbageBinIcon from '../icons/GarbageBin.svelte';
 	import XMarkIcon from '../icons/XMark.svelte';
@@ -271,6 +276,25 @@
 	let showFolders = false;
 	let showSharedFolders = false;
 	let showChatsMenu = false;
+	$: chatListMenus = [
+		{
+			label: $i18n.t('Status'),
+			key: 'status',
+			choices: [
+				{ value: 'active', label: $i18n.t('Active') },
+				{ value: 'archived', label: $i18n.t('Archived') },
+				{ value: 'all', label: $i18n.t('All') }
+			]
+		},
+		{
+			label: $i18n.t('Sort by'),
+			key: 'sortBy',
+			choices: [
+				{ value: 'updated_at', label: $i18n.t('Last activity') },
+				{ value: 'created_at', label: $i18n.t('Created') }
+			]
+		}
+	] as const;
 
 	let folders: Record<string, any> = {};
 	type SelectedSidebarFolder = { id: string } | null;
@@ -366,26 +390,6 @@
 		};
 		return items[id];
 	};
-
-	const menuItemPathPrefixes = {
-		notes: '/notes',
-		workspace: '/workspace',
-		calendar: '/calendar',
-		automations: '/automations',
-		playground: '/playground'
-	};
-
-	const getActiveMenuItemId = (pathname) => {
-		for (const [id, pathPrefix] of Object.entries(menuItemPathPrefixes)) {
-			if (pathname === pathPrefix || pathname.startsWith(`${pathPrefix}/`)) {
-				return id;
-			}
-		}
-
-		return null;
-	};
-
-	$: activeMenuItemId = getActiveMenuItemId($page.url.pathname);
 
 	const initPinnedMenuSortable = () => {
 		const el = document.getElementById('pinned-menu-items-list');
@@ -529,7 +533,17 @@
 		}
 	};
 
+	// Only fetch channels if the feature is enabled and user has permission
+	$: canUseChannels =
+		$config?.features?.enable_channels &&
+		($user?.role === 'admin' || ($user?.permissions?.features?.channels ?? true));
+	$: if (canUseChannels) initChannels();
+
 	const initChannels = async () => {
+		if (!canUseChannels) {
+			return;
+		}
+
 		const res = await getChannels(localStorage.token).catch((error) => {
 			return null;
 		});
@@ -568,14 +582,6 @@
 	};
 
 	const initSidebarData = async () => {
-		// Only fetch channels if the feature is enabled and user has permission
-		if (
-			$config?.features?.enable_channels &&
-			($user?.role === 'admin' || ($user?.permissions?.features?.channels ?? true))
-		) {
-			initChannels();
-		}
-
 		await initChatList();
 	};
 
@@ -836,11 +842,12 @@
 		}
 	});
 
-	onMount(() => {
-		const socketInstance = $socket;
-		socketInstance?.on('connect', initChannels);
-		return () => socketInstance?.off('connect', initChannels);
-	});
+	onMount(() =>
+		onSocketRestored(() => {
+			initChannels();
+			refreshChatRows();
+		})
+	);
 
 	onMount(async () => {
 		try {
@@ -905,7 +912,6 @@
 
 		const socketInstance = $socket;
 		socketInstance?.on('events', chatActiveEventHandler);
-		socketInstance?.on('connect', refreshChatRows);
 
 		const unregisterFolderRefreshHandler = registerFolderRefreshHandler(async (folderId, chat) => {
 			// null refreshes the folder tree; undefined refreshes all folder chat lists.
@@ -940,7 +946,6 @@
 			}
 
 			socketInstance?.off('events', chatActiveEventHandler);
-			socketInstance?.off('connect', refreshChatRows);
 
 			unregisterFolderRefreshHandler();
 		};
@@ -1170,7 +1175,7 @@
 
 	{#if visible}
 		<div
-			class="fixed md:hidden z-40 top-0 right-0 left-0 bottom-0 bg-black w-full min-h-screen h-screen flex justify-center overflow-hidden overscroll-contain {progress >
+			class="fixed md:hidden z-40 top-0 right-0 left-0 bottom-0 bg-base-1000 w-full min-h-screen h-screen flex justify-center overflow-hidden overscroll-contain {progress >
 			0.02
 				? ''
 				: 'pointer-events-none'}"
@@ -1200,7 +1205,7 @@
 
 	{#if !$mobile && !$showSidebar}
 		<div
-			class="w-[calc(42px*var(--app-text-scale,1))] shrink-0 pt-0.5 pb-1 px-1 flex flex-col justify-between text-gray-700 dark:text-gray-300 hover:bg-gray-50/30 dark:hover:bg-gray-800/30 h-full z-10 transition-all border-e-[0.5px] border-gray-50 dark:border-gray-850/30"
+			class="w-[calc(42px*var(--app-text-scale,1))] shrink-0 pt-0.5 pb-1 px-1 flex flex-col justify-between text-base-700 dark:text-base-300 hover:bg-base-50/30 dark:hover:bg-base-800/30 h-full z-10 transition-all border-e-[0.5px] border-base-50 dark:border-base-850/30"
 			id="sidebar"
 			role="navigation"
 			aria-label={$i18n.t(inboxOpened ? 'Notifications' : 'Chat history')}
@@ -1228,7 +1233,7 @@
 							aria-label={`${$i18n.t('Open Sidebar')}${$config?.features?.enable_notifications && $inboxCount ? ` · ${$i18n.t('Notifications')} (${$inboxCount})` : ''}`}
 						>
 							<div
-								class="self-center relative flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-gray-100 dark:group-hover:bg-gray-900"
+								class="self-center relative flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 							>
 								<!-- LICENSE covers this Open WebUI sidebar logo.
 							Do not alter, remove, obscure, or replace it except as LICENSE permits:
@@ -1261,7 +1266,7 @@
 								aria-label={$i18n.t('New Chat')}
 							>
 								<div
-									class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-gray-100 dark:group-hover:bg-gray-900"
+									class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 								>
 									<EditPencilIcon className="size-4" strokeWidth="1.5" />
 								</div>
@@ -1283,7 +1288,7 @@
 								aria-label={$i18n.t('Search')}
 							>
 								<div
-									class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-gray-100 dark:group-hover:bg-gray-900"
+									class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 								>
 									<SearchIcon className="size-4" strokeWidth="1.5" />
 								</div>
@@ -1309,12 +1314,7 @@
 										aria-label={$i18n.t(meta.label)}
 									>
 										<div
-											class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition {itemId ===
-											activeMenuItemId
-												? ($settings?.highContrastMode ?? false)
-													? 'bg-black/[0.035] dark:bg-white/[0.06]'
-													: 'bg-black/[0.035] dark:bg-white/[0.045]'
-												: 'group-hover:bg-gray-100 dark:group-hover:bg-gray-900'}"
+											class="self-center flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 										>
 											{#if itemId === 'notes'}
 												<NotesIcon className="size-4" strokeWidth="1.5" />
@@ -1350,7 +1350,7 @@
 									aria-label={$i18n.t('User menu')}
 								>
 									<div
-										class="self-center relative flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-gray-100 dark:group-hover:bg-gray-900"
+										class="self-center relative flex size-[calc(30px*var(--app-text-scale,1))] items-center justify-center rounded-lg transition group-hover:bg-base-100 dark:group-hover:bg-base-900"
 									>
 										<img
 											src={`${WEBUI_API_BASE_URL}/users/${$user?.id}/profile/image`}
@@ -1365,7 +1365,7 @@
 													<span
 														class="relative inline-flex size-2.5 rounded-full {true
 															? 'bg-green-500'
-															: 'bg-gray-300 dark:bg-gray-700'} border-2 border-white dark:border-gray-900"
+															: 'bg-base-300 dark:bg-base-700'} border-2 border-base-0 dark:border-base-900"
 													></span>
 												</span>
 											</div>
@@ -1393,9 +1393,9 @@
 			inert={!$showSidebar}
 			class="h-screen max-h-[100dvh] min-h-screen select-none {$mobile
 				? visible
-					? 'bg-gray-50 dark:bg-gray-950 z-50'
+					? 'bg-base-50 dark:bg-base-950 z-50'
 					: 'bg-transparent z-0 pointer-events-none'
-				: `bg-gray-50 dark:bg-gray-950 z-50 ${$showSidebar ? '' : 'pointer-events-none'}`} shrink-0 text-gray-700 dark:text-gray-300 text-[0.8125rem] leading-5 fixed top-0 left-0 overflow-x-hidden
+				: `bg-base-50 dark:bg-base-950 z-50 ${$showSidebar ? '' : 'pointer-events-none'}`} shrink-0 text-base-700 dark:text-base-300 text-[0.8125rem] leading-5 fixed top-0 left-0 overflow-x-hidden
         "
 			style={$mobile
 				? `${panelStyle} --sidebar-width: ${mobileWidth}px;`
@@ -1403,12 +1403,12 @@
 			data-state={$showSidebar}
 		>
 			<div
-				class=" my-auto flex flex-col justify-between h-screen max-h-[100dvh] w-[var(--sidebar-width)] overflow-x-hidden scrollbar-hidden z-50 border-e border-gray-50 dark:border-gray-850/30"
+				class=" my-auto flex flex-col justify-between h-screen max-h-[100dvh] w-[var(--sidebar-width)] overflow-x-hidden scrollbar-hidden z-50 border-e border-base-50 dark:border-base-850/30"
 			>
 				<div
 					class="sidebar {$mobile
 						? 'px-0.75 pt-1 pb-1 -mb-2'
-						: 'px-1 pt-0.5 pb-0.5'} flex shrink-0 justify-between space-x-1 text-gray-600 dark:text-gray-400 sticky top-0 z-10"
+						: 'px-1 pt-0.5 pb-0.5'} flex shrink-0 justify-between space-x-1 text-base-600 dark:text-base-400 sticky top-0 z-10"
 				>
 					<!-- LICENSE covers this Open WebUI sidebar logo.
 					Do not alter, remove, obscure, or replace it except as LICENSE permits:
@@ -1419,7 +1419,7 @@
 					<!-- CUSTOM: brand wordmark (light/dark via .dark) replaces the env/config logo + name; still opens a new chat -->
 					<a
 						id="sidebar-webui-name"
-						class="sidebar-new-chat-icon flex flex-1 items-center px-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-900 transition no-drag-region"
+						class="sidebar-new-chat-icon flex flex-1 items-center px-2 rounded-xl hover:bg-base-100 dark:hover:bg-base-900 transition no-drag-region"
 						href="/"
 						draggable="false"
 						aria-label={$WEBUI_NAME}
@@ -1438,7 +1438,7 @@
 						>
 							<button
 								bind:this={closeSidebarButton}
-								class="flex size-[1.875rem] justify-center items-center rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 transition {isWindows
+								class="flex size-[1.875rem] justify-center items-center rounded-lg hover:bg-base-100 dark:hover:bg-base-900 transition {isWindows
 									? 'cursor-pointer'
 									: 'cursor-[w-resize]'}"
 								on:click={async () => {
@@ -1458,7 +1458,7 @@
 					<div
 						class="{!inboxOpened && scrollTop > 0
 							? 'visible'
-							: 'invisible'} sidebar-bg-gradient-to-b bg-linear-to-b from-gray-50 dark:from-gray-950 to-transparent from-50% pointer-events-none absolute inset-0 -z-10 -mb-6"
+							: 'invisible'} sidebar-bg-gradient-to-b bg-linear-to-b from-base-50 dark:from-base-950 to-transparent from-50% pointer-events-none absolute inset-0 -z-10 -mb-6"
 					></div>
 				</div>
 
@@ -1487,10 +1487,10 @@
 					}}
 				>
 					<div class="pb-1">
-						<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+						<div class="px-1 flex justify-center text-base-700 dark:text-base-300">
 							<a
 								id="sidebar-new-chat-button"
-								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-900 transition outline-none"
+								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-base-100 dark:hover:bg-base-900 transition outline-none"
 								href="/"
 								draggable="false"
 								on:click={newChatHandler}
@@ -1508,10 +1508,10 @@
 							</a>
 						</div>
 
-						<div class="px-1 flex justify-center text-gray-700 dark:text-gray-300">
+						<div class="px-1 flex justify-center text-base-700 dark:text-base-300">
 							<button
 								id="sidebar-search-button"
-								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-gray-100 dark:hover:bg-gray-900 transition outline-none"
+								class="group grow flex items-center space-x-2 rounded-xl px-2 py-1.5 hover:bg-base-100 dark:hover:bg-base-900 transition outline-none"
 								on:click={() => {
 									showSearch.set(true);
 								}}
@@ -1534,17 +1534,12 @@
 								{@const meta = getMenuItemMeta(itemId)}
 								{#if meta && isMenuItemVisible(itemId)}
 									<div
-										class="px-1 flex justify-center text-gray-700 dark:text-gray-300"
+										class="px-1 flex justify-center text-base-700 dark:text-base-300"
 										data-id={itemId}
 									>
 										<a
 											id="sidebar-{itemId}-button"
-											class="grow flex items-center space-x-2 rounded-xl px-2 py-1.5 transition {itemId ===
-											activeMenuItemId
-												? ($settings?.highContrastMode ?? false)
-													? 'bg-black/[0.035] dark:bg-white/[0.06]'
-													: 'bg-black/[0.035] dark:bg-white/[0.045]'
-												: 'hover:bg-gray-100 dark:hover:bg-gray-900'}"
+											class="grow flex items-center space-x-2 rounded-xl px-2 py-1.5 transition hover:bg-base-100 dark:hover:bg-base-900"
 											href={meta.href}
 											on:click={itemClickHandler}
 											draggable="true"
@@ -1624,7 +1619,7 @@
 						>
 							{#each channelGroups as group, groupIdx}
 								{#if groupIdx > 0}
-									<hr class=" border-gray-100/40 dark:border-gray-800/10 my-1.5 w-full" />
+									<hr class=" border-base-100/40 dark:border-base-800/10 my-1.5 w-full" />
 								{/if}
 								{#each group as channel (channel.id)}
 									<ChannelItem
@@ -1784,11 +1779,11 @@
 						}}
 					>
 						<svelte:fragment slot="action">
-							<Dropdown bind:show={showChatsMenu} align="end">
+							<Dropdown bind:show={showChatsMenu} align="start">
 								<Tooltip content={$i18n.t('More')}>
 									<button
 										type="button"
-										class="flex items-center justify-center w-7 h-7 rounded-lg text-gray-300 hover:text-gray-500 dark:text-gray-600 dark:hover:text-gray-400 transition-colors duration-100"
+										class="flex items-center justify-center w-7 h-7 rounded-lg text-base-300 hover:text-base-500 dark:text-base-600 dark:hover:text-base-400 transition-colors duration-100"
 										aria-label={$i18n.t('More')}
 									>
 										<MoreHorizontalIcon className="size-3.5" strokeWidth="2" />
@@ -1797,8 +1792,53 @@
 
 								<div slot="content">
 									<DropdownMenu className="min-w-[10.625rem]">
+										{#each chatListMenus as menu (menu.key)}
+											{@const current = menu.choices.find(
+												(choice) => choice.value === $chatListView[menu.key]
+											)}
+											<DropdownSub
+												contentClass="select-none z-50 max-h-80 overflow-y-auto"
+												maxWidth={320}
+												sideOffset={6}
+											>
+												<button
+													slot="trigger"
+													type="button"
+													class="flex h-[1.6875rem] w-full cursor-pointer select-none items-center gap-2 rounded-xl px-2 text-left text-[0.8125rem] outline-hidden"
+												>
+													<span class="min-w-0 flex-1 truncate text-left">{menu.label}</span>
+													<span class="truncate text-base-500 dark:text-base-400"
+														>{current?.label}</span
+													>
+													<ChevronRight
+														className="size-3.5 shrink-0 text-base-400 rtl:rotate-180"
+													/>
+												</button>
+												{#each menu.choices as choice (choice.value)}
+													<button
+														type="button"
+														role="menuitemradio"
+														aria-checked={choice.value === current?.value}
+														on:click={() => {
+															showChatsMenu = false;
+															if (choice.value !== current?.value) {
+																setChatListView(localStorage.token, {
+																	[menu.key]: choice.value
+																});
+															}
+														}}
+													>
+														<span class="flex-1 text-left">{choice.label}</span>
+														{#if choice.value === current?.value}<CheckIcon
+																className="size-3! shrink-0"
+															/>{/if}
+													</button>
+												{/each}
+											</DropdownSub>
+										{/each}
+										<hr class="border-base-50/30 dark:border-base-800/30" />
 										<button
-											class="flex h-[1.6875rem] w-full items-center gap-2 rounded-xl px-2 text-[0.8125rem] select-none cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-900"
+											class="flex h-[1.6875rem] w-full items-center gap-2 rounded-xl px-2 text-[0.8125rem] select-none cursor-pointer hover:bg-base-100 dark:hover:bg-base-900"
 											on:click={markAllChatsReadHandler}
 										>
 											<CheckIcon className="size-3.5" />
@@ -1814,7 +1854,7 @@
 								<div class="flex flex-col space-y-1 rounded-xl">
 									<Folder
 										id="sidebar-pinned-chats"
-										buttonClassName=" text-gray-500"
+										buttonClassName=" text-base-500"
 										on:import={(e) => {
 											importChatHandler(e.detail, true);
 										}}
@@ -1876,7 +1916,7 @@
 										name={$i18n.t('Pinned')}
 									>
 										<div
-											class="ml-3 pl-1 mt-[0.0625rem] flex flex-col overflow-y-auto scrollbar-hidden border-s border-gray-100 dark:border-gray-900 text-gray-700 dark:text-gray-300"
+											class="ml-3 pl-1 mt-[0.0625rem] flex flex-col overflow-y-auto scrollbar-hidden border-s border-base-100 dark:border-base-900 text-base-700 dark:text-base-300"
 											role="list"
 										>
 											{#each $pinnedChats as chat, idx (`pinned-chat-${chat?.id ?? idx}`)}
@@ -1923,7 +1963,7 @@
 											<div role="listitem">
 												{#if idx === 0 || (idx > 0 && chat.time_range !== $chats[idx - 1].time_range)}
 													<h3
-														class="w-full pl-2.5 text-xs text-gray-500 dark:text-gray-500 font-normal {idx ===
+														class="w-full pl-2.5 text-xs text-base-500 dark:text-base-500 font-normal {idx ===
 														0
 															? ''
 															: 'pt-4'} pb-1"
@@ -1957,6 +1997,7 @@
 													createdAt={chat.created_at}
 													updatedAt={chat.updated_at}
 													lastReadAt={chat.last_read_at}
+													archived={chat.archived === true}
 													active={chat.active ?? false}
 													pendingApproval={chat.pending_approval ?? false}
 													{shiftKey}
@@ -2012,7 +2053,7 @@
 				<div class="px-1 pt-1 pb-1.5 sticky bottom-0 z-10 -mt-2 sidebar">
 					{#if !inboxOpened && $selectedChatIds.size > 0}
 						<div
-							class="flex items-center justify-between gap-1 px-2 py-0.5 text-[0.6875rem] text-gray-500 dark:text-gray-400"
+							class="flex items-center justify-between gap-1 px-2 py-0.5 text-[0.6875rem] text-base-500 dark:text-base-400"
 							aria-busy={$selectionBusy}
 						>
 							<span role="status"
@@ -2025,7 +2066,7 @@
 											type="button"
 											aria-label={$i18n.t('Archive selected chats')}
 											disabled={$selectionBusy}
-											class="flex size-6 items-center justify-center rounded-md hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-900 dark:hover:text-gray-100 disabled:opacity-40"
+											class="flex size-6 items-center justify-center rounded-md hover:bg-base-100 hover:text-base-900 dark:hover:bg-base-900 dark:hover:text-base-100 disabled:opacity-40"
 											on:click={() => applySelectedChatAction('archive', [...$selectedChatIds])}
 										>
 											<ArchiveBoxIcon className="size-3.5" strokeWidth="1.7" />
@@ -2038,7 +2079,7 @@
 											type="button"
 											aria-label={$i18n.t('Delete selected chats')}
 											disabled={$selectionBusy}
-											class="flex size-6 items-center justify-center rounded-md hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-gray-900 dark:hover:text-gray-100 disabled:opacity-40"
+											class="flex size-6 items-center justify-center rounded-md hover:bg-base-100 hover:text-base-900 dark:hover:bg-base-900 dark:hover:text-base-100 disabled:opacity-40"
 											on:click={() => {
 												deleteSelectedIds = [...$selectedChatIds];
 												showDeleteSelectedConfirm = true;
@@ -2052,7 +2093,7 @@
 									<button
 										type="button"
 										disabled={$selectionBusy}
-										class="flex h-6 items-center justify-center rounded-md hover:text-gray-900 dark:hover:text-gray-100 disabled:opacity-40 text-gray-500 dark:text-gray-400 px-0"
+										class="flex h-6 items-center justify-center rounded-md hover:text-base-900 dark:hover:text-base-100 disabled:opacity-40 text-base-500 dark:text-base-400 px-0"
 										aria-label={$i18n.t('Clear selection')}
 										on:click={chatSelection.clear}
 									>
@@ -2063,7 +2104,7 @@
 						</div>
 					{/if}
 					<div
-						class=" sidebar-bg-gradient-to-t bg-linear-to-t from-gray-50 dark:from-gray-950 to-transparent from-50% pointer-events-none absolute inset-0 -z-10 -mt-6"
+						class=" sidebar-bg-gradient-to-t bg-linear-to-t from-base-50 dark:from-base-950 to-transparent from-50% pointer-events-none absolute inset-0 -z-10 -mt-6"
 					></div>
 					<div class="flex flex-col">
 						{#if $user !== undefined && $user !== null}
@@ -2074,7 +2115,7 @@
 							>
 								<button
 									type="button"
-									class=" flex items-center rounded-xl py-1.5 px-1.5 w-full hover:bg-gray-100 dark:hover:bg-gray-900 transition"
+									class=" flex items-center rounded-xl py-1.5 px-1.5 w-full hover:bg-base-100 dark:hover:bg-base-900 transition"
 								>
 									<div class=" self-center mr-3 relative flex-shrink-0">
 										<img
@@ -2090,7 +2131,7 @@
 													<span
 														class="relative inline-flex size-2.5 rounded-full {true
 															? 'bg-green-500'
-															: 'bg-gray-300 dark:bg-gray-700'} border-2 border-white dark:border-gray-900"
+															: 'bg-base-300 dark:bg-base-700'} border-2 border-base-0 dark:border-base-900"
 													></span>
 												</span>
 											</div>
@@ -2107,7 +2148,7 @@
 
 		{#if !$mobile && visible}
 			<div
-				class="relative flex items-center justify-center group border-r border-gray-50 dark:border-gray-850/30 hover:border-gray-200 dark:hover:border-gray-800 transition z-20 bg-transparent p-0 appearance-none"
+				class="relative flex items-center justify-center group border-r border-base-50 dark:border-base-850/30 hover:border-base-200 dark:hover:border-base-800 transition z-20 bg-transparent p-0 appearance-none"
 				id="sidebar-resizer"
 				on:pointerdown={resizeStartHandler}
 				on:keydown={resizeKeyHandler}

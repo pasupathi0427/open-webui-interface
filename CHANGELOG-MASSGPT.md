@@ -64,6 +64,9 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/oauth.py — dynamic client registration `client_name` 'Open WebUI' → 'Karix One' (LICENSE comment kept, plus a CUSTOM note)
 - src/lib/components/admin/Users/UserList.svelte — Checkbox + BulkActions imports; selection state (`selectedIds`, `allTotal`, `selfId`, `pageUsers`); in `getUserList`: empty page after a delete jumps back, selection cleared; `<BulkActions>` replaces the search row while selecting; user count before Add User; header select-all column; row checkbox, hover and selected background
 - src/lib/i18n/locales/en-US/translation.json (also) — bulk action and user count keys
+- backend/open_webui/utils/machines/managed.py — `RUN_DIR` uses the system temp dir on Windows (upstream hard-codes `/tmp`, which stopped the backend from starting natively)
+- src/lib/components/admin/Settings/Models/RouterModel.svelte — `brandVariant` import + `&theme=` on the router model image
+- backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
 - backend/open_webui/main.py (also) — `install_credentials_export(async_engine)` before the OWRF sync lifespan
@@ -645,3 +648,39 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
   - toolbar shows "N users", or "N of M users" while searching
 - Not changed: the over-50-users notice ("Running Open WebUI for a team?") stays. It is LICENSE-covered branding and only appears above 50 users, where the branding exception no longer applies.
 - Config / DB: none. No backend change.
+
+## [2026-12-04] Upstream merge — Open WebUI v0.13.5 into merge_new_version_v0.13.5
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Backup: branch `backup_release_prod_before_v0.13.5` = release_prod b0aee27f9 (unchanged)
+- Base: `feature/admin-bulk-users` (release_UAT + bulk user actions); merged upstream tag `v0.13.5` (358 upstream commits)
+- LICENSE: unchanged between v0.13.4 and v0.13.5
+- Conflicts resolved (39 files):
+  - model profile images (16 files): upstream adds a `&v=<updated_at>` cache buster; our `&theme=<brandVariant>` kept in front of it
+  - colour classes: upstream renamed `gray-*` to a new `base-*` palette; our extra classes re-added on upstream's lines (UserMenu `pm-head`, EditGroupModal tab classes, SettingsModal size, Sidebar wordmark link, ConsecutiveDetailsGroup `tool-chevron`); UserList, BulkActions and ConnectionLabel switched to `base-*`
+  - backend/open_webui/config.py — upstream removed the Arena evaluation models (replaced by routers); our Arena logo change dropped with it, our three UI flags kept next to `router.models`
+  - Settings/Evaluations/ArenaModelModal.svelte, Model.svelte — deleted as upstream (Arena removed)
+  - routers/openai.py, utils/middleware.py, Navbar.svelte, AtCommands.svelte, Placeholder.svelte imports — both sides (Terminal → Machine renames taken from upstream)
+  - Admin connections (Ollama/OpenAI) — upstream made the URL a button that opens the connection settings; our name + group label is shown inside the same kind of button
+  - src/routes/+layout.svelte — upstream's new styled `Toaster` component taken; our Karix-theme toast override dropped (the Karix theme sets `dark`, which the new Toaster follows)
+  - Settings/General.svelte — our theme picker stays in Appearance; upstream's new Theme colours row kept, keyed on `$theme`; themeMode.ts re-applies custom colours after a theme switch
+  - src/app.html — upstream's theme-colour bootstrap added next to our Karix favicon and splash
+  - Placeholder.svelte — Chat Glance, Landing hero and suggestion-card layout kept; upstream's Continue folders and Recent chats added inside our layout
+  - workspace/Models.svelte, Models/ModelEditor.svelte — upstream files taken, our 3 + 5 lines re-applied (theme param, Karix fallback logo, Karix default model image)
+  - apple-touch-icon.png (2) — stay deleted (we use karix-icons/apple-touch-icon.png)
+- Also changed: Appearance.svelte drops OLED Dark (upstream removed it; app.html converts a saved OLED choice into Dark with a black custom colour)
+- DB migration: 4 upstream revisions + our merge revision `f1c8e3a7b250` (single head)
+  - `c4e1a7d93b20` access grants 'terminal' → 'machine'
+  - `b7d4f1a2c960` new `resource_tag` table (chat/note tags move out of `meta.tags`), `note.folder_id`
+  - `d2f86c0b41ae` new `folder_view_state` table
+  - `5e7a2c9d4b13` chat history moves from the `chat.chat` JSON into `chat_message` rows (+ `chat_message.data`); batches of 100 chats; old and new versions cannot run side by side
+  - Tested on a copy of the local Postgres DB: 100 chats, 577 messages, 184 tags moved, ended at f1c8e3a7b250 in about 52 s
+- Dependencies: backend `asyncssh==2.24.1` (new), `redis` 8.0.1 → 8.2.0; no npm changes
+- Verified:
+  - backend imports as v0.13.5 with 706 routes incl. usage, model groups, group access, RAGFlow sync and MCP app RPC; fresh SQLite DB migrates to f1c8e3a7b250 with usage tables and the new upstream tables
+  - line audit: all 169 custom files keep their added lines except the intentional rewrites listed above
+  - our backend code does not read `chat['history']`, so the history move does not affect usage, Chat Glance or RAGFlow sync
+- Risk / regression notes:
+  - Back up the prod database before deploying; stop all One UI containers, then start the new version (the history migration runs once at start)
+  - Visual check of themes: upstream's `base` palette replaced `gray`, and our themeMode.ts still sets the old `--color-gray-*` overrides (Dark, Karix)
+  - New on the landing page: Recent chats replace the suggestion cards when a model has no suggested prompts of its own
+  - Upstream changes worth knowing: default RAG prompt now asks for source numbers per claim; Docling in One UI uses background jobs (RAGFlow's Docling is separate); new env `TOOL_OUTPUT_MAX_CHARS`, `RAG_FULL_TEXT_THRESHOLD`

@@ -113,7 +113,7 @@
 
 <div class="flex h-8 flex-1 items-center w-full gap-2 text-xs">
 	<button
-		class="p-1 rounded-lg text-gray-500 hover:bg-black/5 dark:hover:bg-white/5 dark:text-gray-400"
+		class="p-1 rounded-lg text-base-500 hover:bg-black/5 dark:hover:bg-white/5 dark:text-base-400"
 		aria-label={$i18n.t('Clear selection')}
 		disabled={busy}
 		on:click={onClear}
@@ -121,14 +121,14 @@
 		<XMark className="size-3.5" strokeWidth="2" />
 	</button>
 
-	<div class="font-medium text-gray-900 dark:text-gray-100">
+	<div class="font-medium text-base-900 dark:text-base-100">
 		{$i18n.t('{{COUNT}} selected', { COUNT: users.length })}
 	</div>
 
 	<div class="flex-1"></div>
 
 	<select
-		class="rounded-lg bg-gray-50 px-2 py-1 text-xs text-gray-900 ring-1 ring-gray-200 outline-hidden dark:bg-gray-850 dark:text-gray-100 dark:ring-gray-800"
+		class="rounded-lg bg-base-50 px-2 py-1 text-xs text-base-900 ring-1 ring-base-200 outline-hidden dark:bg-base-850 dark:text-base-100 dark:ring-base-800"
 		aria-label={$i18n.t('Change role')}
 		disabled={busy}
 		bind:value={role}

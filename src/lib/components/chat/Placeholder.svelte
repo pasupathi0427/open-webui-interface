@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores';
-	import type { TerminalContext } from '$lib/types';
+	import type { MachineContext } from '$lib/types';
 	import type { Writable } from 'svelte/store';
 	import { toast } from 'svelte-sonner';
 	import { marked } from 'marked';
@@ -13,7 +13,7 @@
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder } from '$lib/stores';
+	import { config, user, selectedFolder, recentChats, refreshRecentChats } from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
@@ -22,8 +22,11 @@
 		resolveLocalizedPromptSuggestions
 	} from '$lib/utils/localizedContent';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
+	import { firstNameOf, getGreeting } from '$lib/utils/greeting';
 
 	import Suggestions from './Suggestions.svelte';
+	import ContinueFolders from './ContinueFolders.svelte';
+	import RecentChats from './RecentChats.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EyeSlash from '$lib/components/icons/EyeSlash.svelte';
 	import MessageInput from './MessageInput.svelte';
@@ -52,13 +55,17 @@
 
 	export let history;
 	export let chatId = '';
+	export let onNewFolderChat: () => void = () => {};
 	export let folderTabActions: import('svelte').Snippet | undefined = undefined;
 
 	export let prompt = '';
 	export let files = [];
-	export let terminalContext: TerminalContext | null = null;
-	export let selectedTerminalId: Pick<Writable<string | null>, 'subscribe' | 'set'>;
-	export let terminalSkills: Writable<any[]>;
+	export let machineContext: MachineContext | null = null;
+	export let machineSelectionEnabled = true;
+	export let disabled = false;
+	export let placeholder = '';
+	export let selectedMachineId: Pick<Writable<string | null>, 'subscribe' | 'set'>;
+	export let machineSkills: Writable<any[]>;
 	export let messageInput = null;
 
 	export let selectedToolIds = [];
@@ -101,8 +108,8 @@
 
 	// Height of the floating folder composer, so lists can scroll clear of it.
 	let composerHeight = 0;
-	// The composer only belongs with the folder's chats, not its automations.
-	let folderSection: 'chats' | 'automations' | 'knowledge' = 'chats';
+	// The composer only belongs with the folder's chats, not its notes or automations.
+	let folderSection: 'chats' | 'notes' | 'automations' | 'knowledge' = 'chats';
 
 	let models = [];
 	export let selectedModelIdx = 0;
@@ -111,21 +118,36 @@
 	let selectedModelDescription = '';
 	let selectedSuggestionPrompts = [];
 
-	$: models = selectedModels.map((id) => $_models.find((m) => m.id === id));
+	$: models = selectedModels.map((id) => ($_models ?? []).find((m) => m.id === id));
 	$: selectedModel = atSelectedModel ?? models[selectedModelIdx];
 	$: selectedModelName = resolveLocalizedModelName(selectedModel, $i18n.language);
 	$: selectedModelDescription =
 		$config?.license_metadata?.chat_placeholder_description ||
 		resolveLocalizedModelDescription(selectedModel, $i18n.language);
-	$: selectedSuggestionPrompts =
+
+	// Time-of-day greeting, unless the model (or license) gives the placeholder a description.
+	$: firstName = firstNameOf($user?.name);
+	$: showGreeting = !!firstName && !selectedModelDescription;
+	$: greeting = getGreeting((key, options) => $i18n.t(key, options), firstName);
+	// The model's own suggestions come first, then recent chats, then the default suggestions.
+	$: modelSuggestionPrompts =
 		resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
-		resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language) ??
+		resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language);
+	$: showRecentChats = !modelSuggestionPrompts?.length && ($recentChats?.length ?? 0) > 0;
+	// Until recent chats first load, show neither rather than flash the defaults.
+	$: waitingForRecentChats = !modelSuggestionPrompts?.length && $recentChats === null;
+	$: selectedSuggestionPrompts =
+		modelSuggestionPrompts ??
 		resolveLocalizedPromptSuggestions(
 			$config?.default_prompt_suggestions,
 			$config?.default_prompt_suggestions_i18n ?? {},
 			$i18n.language,
 			(key) => $i18n.t(key)
 		);
+
+	onMount(() => {
+		refreshRecentChats(localStorage.token);
+	});
 
 	// True when viewing a shared folder the current user doesn't own AND lacks write access
 	$: folderReadOnly =
@@ -135,13 +157,15 @@
 		!$selectedFolder.write_access;
 </script>
 
-{#snippet composer(placeholder = '')}
+{#snippet composer(defaultPlaceholder = '')}
 	<MessageInput
-		{selectedTerminalId}
-		{terminalSkills}
+		{selectedMachineId}
+		{machineSelectionEnabled}
+		{disabled}
+		{machineSkills}
 		{chatId}
 		{onTemporaryChange}
-		bind:terminalContext
+		bind:machineContext
 		{callActive}
 		{callEnabled}
 		bind:this={messageInput}
@@ -172,7 +196,7 @@
 		{onToolApprovalModeChange}
 		{stopResponse}
 		{createMessagePair}
-		{placeholder}
+		placeholder={placeholder || defaultPlaceholder}
 		{onChange}
 		{onUpload}
 		{onUpdate}
@@ -193,7 +217,7 @@
 <div
 	class="w-full {$selectedFolder
 		? 'flex h-full min-h-0 flex-col overflow-hidden'
-		: 'm-auto max-w-[58rem] px-1 md:@3xl:px-20 translate-y-6 py-24 max-md:m-0 max-md:self-stretch max-md:min-h-full max-md:flex max-md:flex-col max-md:translate-y-0 max-md:pt-14 max-md:pb-0'} text-center"
+		: 'm-auto max-w-[58rem] overflow-x-clip px-1 md:@3xl:px-20 translate-y-6 py-24 max-md:m-0 max-md:self-stretch max-md:min-h-full max-md:flex max-md:flex-col max-md:translate-y-0 max-md:pt-14 max-md:pb-0'} text-center"
 >
 	<!-- In a folder, temporary mode shows on the composer alone. -->
 	{#if $temporary && !$selectedFolder}
@@ -202,7 +226,7 @@
 			className="w-full flex justify-center mb-0.5"
 			placement="top"
 		>
-			<div class="flex items-center gap-1.5 text-gray-500 text-xs my-1 w-fit">
+			<div class="flex items-center gap-1.5 text-base-500 text-xs my-1 w-fit">
 				<EyeSlash strokeWidth="2" className="size-3.5" />{$i18n.t('Temporary Chat')}
 			</div>
 		</Tooltip>
@@ -220,13 +244,13 @@
 				readOnly={folderReadOnly}
 				bind:folderTabActions
 				bind:folderSection
-				onNewChat={() => messageInput?.focus()}
+				onNewChat={onNewFolderChat}
 			/>
 
 			{#if !folderReadOnly}
 				<!-- Same mount as the in-chat composer, floating over the list and board. -->
 				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-white from-40% to-transparent pt-8 pb-2 text-left dark:from-gray-900 {dragged
+					class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-base-0 from-40% to-transparent pt-8 pb-2 text-left dark:from-base-900 {dragged
 						? 'z-0'
 						: 'z-10'}"
 					class:hidden={folderSection !== 'chats'}
@@ -240,7 +264,7 @@
 		</div>
 	{:else}
 		<div
-			class="w-full shrink-0 text-3xl text-gray-800 dark:text-gray-100 text-center flex items-center gap-4 max-md:contents"
+			class="w-full shrink-0 text-3xl text-base-800 dark:text-base-100 text-center flex items-center gap-4 max-md:contents"
 		>
 			<div class="w-full flex flex-col justify-center items-center max-md:contents">
 				<!-- CUSTOM: "Chat space at a glance" (admin toggle) -->
@@ -260,7 +284,7 @@
 			<!-- Soft halo, like the denser fade around the in-chat composer, so it doesn't float on a vivid background. -->
 			<div
 				aria-hidden="true"
-				class="pointer-events-none absolute -inset-x-8 -inset-y-3 rounded-[3rem] bg-white/40 blur-2xl dark:bg-gray-900/40"
+				class="pointer-events-none absolute -inset-x-8 -inset-y-3 rounded-[3rem] bg-base-0/40 blur-2xl dark:bg-base-900/40"
 			></div>
 			<div class="relative">
 				{@render composer($i18n.t('How can I help you today?'))}
@@ -269,8 +293,24 @@
 
 		<!-- CUSTOM: max-w-3xl so the suggestion cards line up with the input box (was max-w-2xl); --sc-bleed = mx-5 so the mobile card row reaches the screen edge -->
 		<div class="mx-auto max-w-3xl w-full mt-2 max-md:mt-8" in:fade={{ duration: 200, delay: 200 }}>
-			<div class="mx-5" style="--sc-bleed: 1.25rem">
-				<Suggestions suggestionPrompts={selectedSuggestionPrompts} inputValue={prompt} {onSelect} />
+			<!-- Held at the height of either list, so the centred composer doesn't jump when it arrives. -->
+			<div class="mx-5 min-h-[10.5rem]" style="--sc-bleed: 1.25rem">
+				{#if !$temporary}
+					<ContinueFolders />
+				{/if}
+				{#if showRecentChats}
+					<div in:fade={{ duration: 150 }}>
+						<RecentChats chats={$recentChats} showIdentifier={!selectedSuggestionPrompts?.length} />
+					</div>
+				{:else if !waitingForRecentChats}
+					<div in:fade={{ duration: 150 }}>
+						<Suggestions
+							suggestionPrompts={selectedSuggestionPrompts}
+							inputValue={prompt}
+							{onSelect}
+						/>
+					</div>
+				{/if}
 			</div>
 		</div>
 	{/if}

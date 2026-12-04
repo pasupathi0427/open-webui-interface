@@ -34,11 +34,7 @@
 		{ id: 'system', label: 'Auto', sub: 'Follows your device', c: LIGHT, c2: DARK },
 		{ id: 'light', label: 'Light', c: LIGHT },
 		{ id: 'dark', label: 'Dark', c: DARK },
-		{
-			id: 'oled-dark',
-			label: 'OLED Dark',
-			c: ['#0D0D0D', '#EEEEEE', '#1A1A1A', '#000000', '#222222']
-		},
+		// OLED Dark removed in v0.13.5: app.html turns it into Dark with a black custom colour.
 		// Karix: v2 tokens, fixed accent
 		{
 			id: 'karix',

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import Fuse from 'fuse.js';
-	import Bolt from '$lib/components/icons/Bolt.svelte';
 	import SuggestionCards from './SuggestionCards.svelte'; // CUSTOM
 	import { getContext } from 'svelte';
 	import { settings, WEBUI_NAME } from '$lib/stores';
@@ -63,9 +62,8 @@
 	}
 </script>
 
-<div class="mb-1 flex gap-1 text-xs font-normal items-center text-gray-600 dark:text-gray-400">
+<div class="mb-1 flex gap-1 text-xs font-normal items-center text-base-600 dark:text-base-400">
 	{#if filteredPrompts.length > 0}
-		<Bolt />
 		<h3 id="suggestions-heading">{$i18n.t('Suggested')}</h3>
 	{:else}
 		<!-- Keine Vorschläge -->
@@ -73,7 +71,7 @@
 		<div
 			class="flex w-full {$settings?.landingPageMode === 'chat'
 				? ' -mt-1'
-				: 'text-center items-center justify-center'}  self-start text-gray-600 dark:text-gray-400"
+				: 'text-center items-center justify-center'}  self-start text-base-600 dark:text-base-400"
 		>
 			<!-- LICENSE covers this Open WebUI footer identifier.
 			Do not alter, remove, obscure, or replace it except as LICENSE permits:
