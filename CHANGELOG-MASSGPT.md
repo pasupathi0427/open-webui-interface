@@ -62,6 +62,8 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/AddToolServerModal.svelte — `enableApps` var, init, reset, `config.enable_apps` (MCP only), "Show MCP App widgets" switch under the function filter
 - src/lib/i18n/locales/en-US/translation.json (also) — "Show MCP App widgets" and its hint
 - backend/open_webui/utils/oauth.py — dynamic client registration `client_name` 'Open WebUI' → 'Karix One' (LICENSE comment kept, plus a CUSTOM note)
+- src/lib/components/admin/Users/UserList.svelte — Checkbox + BulkActions imports; selection state (`selectedIds`, `allTotal`, `selfId`, `pageUsers`); in `getUserList`: empty page after a delete jumps back, selection cleared; `<BulkActions>` replaces the search row while selecting; user count before Add User; header select-all column; row checkbox, hover and selected background
+- src/lib/i18n/locales/en-US/translation.json (also) — bulk action and user count keys
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
 - backend/open_webui/main.py (also) — `install_credentials_export(async_engine)` before the OWRF sync lifespan
@@ -629,3 +631,17 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Config: `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` in `.env` (export stays off while empty); Postgres published as `${POSTGRES_HOST_PORT:-5432}:5432` on all interfaces.
 - Read-only user: `cosec_reader`, SELECT on `integration.user_tool_credentials` only (SQL in docs/TOOL_CREDENTIALS_EXPORT.md, step 3).
 - Risk (accepted by owner): a second copy of every user's COSEC password, decryptable with the export key; Postgres logins can be tried from the network, so restrict port 5432 to the reading app's IP in the `DOCKER-USER` chain or a security group, and use strong passwords for the owner and `cosec_reader`.
+
+## [2026-12-04] Admin › Users — bulk role change, bulk delete, user count, row hover
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Branch: `feature/admin-bulk-users` (from release_UAT)
+- Requirement: change roles and delete several users at once, see the total user count, and a hover highlight on user rows.
+- Files created: src/lib/components/admin/Users/UserList/BulkActions.svelte — selection bar: count, Clear, Change role (Admin / User / Pending), Delete, confirmations and a summary toast
+- Files modified: see the touchpoints above (UserList.svelte, en-US translation.json)
+- Behaviour:
+  - a checkbox on each row and select-all for the current page; your own account cannot be selected; changing page or search clears the selection
+  - each bulk action calls the existing single-user endpoint once per user, 4 at a time, so the backend's rules and audit events are unchanged (primary admin protected, no self-delete)
+  - bulk delete skips admins, the same as the single Delete button; making users Admin asks for confirmation; users already in the chosen role are skipped
+  - toolbar shows "N users", or "N of M users" while searching
+- Not changed: the over-50-users notice ("Running Open WebUI for a team?") stays. It is LICENSE-covered branding and only appears above 50 users, where the branding exception no longer applies.
+- Config / DB: none. No backend change.

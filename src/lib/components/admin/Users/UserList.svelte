@@ -34,6 +34,8 @@
 	import Spinner from '$lib/components/common/Spinner.svelte';
 	import ProfilePreview from '$lib/components/channel/Messages/Message/ProfilePreview.svelte';
 	import UserPreviewModal from '$lib/components/admin/UserPreviewModal.svelte';
+	import Checkbox from '$lib/components/common/Checkbox.svelte'; // CUSTOM: bulk actions
+	import BulkActions from '$lib/components/admin/Users/UserList/BulkActions.svelte'; // CUSTOM
 
 	const i18n: any = getContext('i18n');
 
@@ -56,6 +58,22 @@
 	let showUserChatsModal = false;
 	let showEditUserModal = false;
 	let showUserPreviewModal = false;
+
+	// CUSTOM: bulk selection (current page only) and the unfiltered user count.
+	let selectedIds: string[] = [];
+	let allTotal: number | null = null;
+	$: selfId = $user?.id; // the row loop variable is also called `user`
+	$: pageUsers = (users ?? []) as any[];
+	$: selectableUsers = pageUsers.filter((u: any) => u.id !== selfId);
+	$: selectedUsers = pageUsers.filter((u: any) => selectedIds.includes(u.id));
+	$: allSelected =
+		selectableUsers.length > 0 && selectableUsers.every((u: any) => selectedIds.includes(u.id));
+	const toggleSelected = (id: string, state: string) => {
+		selectedIds = state === 'checked' ? [...selectedIds, id] : selectedIds.filter((x) => x !== id);
+	};
+	const toggleAll = () => {
+		selectedIds = allSelected ? [] : selectableUsers.map((u: any) => u.id);
+	};
 
 	const deleteUserHandler = async (id) => {
 		const res = await deleteUserById(localStorage.token, id).catch((error) => {
@@ -108,9 +126,16 @@
 			);
 
 			if (res && !signal.aborted) {
+				// CUSTOM: a bulk delete can empty the current page; jump to the last page that has users.
+				if (res.users.length === 0 && page > 1) {
+					page = Math.min(page - 1, Math.max(1, Math.ceil(res.total / 30)));
+					return;
+				}
 				users = res.users;
 				total = res.total;
 				adminUserCount.set(total);
+				selectedIds = []; // CUSTOM: a new page or search clears the bulk selection
+				if (!query) allTotal = total; // CUSTOM
 			}
 		} catch (err) {
 			console.error(err);
@@ -187,50 +212,80 @@
 	</div>
 {:else}
 	<div class="sticky top-0 z-10 bg-white dark:bg-gray-900">
-		<div class="flex h-8 flex-1 items-center w-full gap-2">
-			<div class="flex min-w-0 flex-1 items-center">
-				<div class="self-center ml-1 mr-3">
-					<Search className="size-3.5" />
-				</div>
-				<input
-					class="w-full text-sm pr-4 py-1 rounded-r-xl outline-hidden bg-transparent"
-					bind:value={query}
-					on:input={handleSearchInput}
-					aria-label={$i18n.t('Search')}
-					placeholder={$i18n.t('Search')}
-				/>
-
-				{#if query}
-					<div class="self-center pl-1.5 translate-y-[0.5px] rounded-l-xl bg-transparent">
-						<button
-							class="py-0.5 rounded-full transition hover:text-gray-900 dark:hover:text-gray-100 text-gray-500 dark:text-gray-400 px-0"
-							aria-label={$i18n.t('Clear search')}
-							on:click={() => {
-								query = '';
-								handleSearchInput();
-							}}
-						>
-							<XMark className="size-3" strokeWidth="2" />
-						</button>
+		<!-- CUSTOM: bulk action bar while users are selected -->
+		{#if selectedUsers.length > 0}
+			<BulkActions
+				users={selectedUsers}
+				onClear={() => (selectedIds = [])}
+				onDone={() => getUserList()}
+			/>
+		{:else}
+			<div class="flex h-8 flex-1 items-center w-full gap-2">
+				<div class="flex min-w-0 flex-1 items-center">
+					<div class="self-center ml-1 mr-3">
+						<Search className="size-3.5" />
 					</div>
-				{/if}
-			</div>
+					<input
+						class="w-full text-sm pr-4 py-1 rounded-r-xl outline-hidden bg-transparent"
+						bind:value={query}
+						on:input={handleSearchInput}
+						aria-label={$i18n.t('Search')}
+						placeholder={$i18n.t('Search')}
+					/>
 
-			<button
-				class="ml-1 shrink-0 rounded-lg bg-gray-50 px-2.5 py-1 text-xs text-gray-900 transition ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-850 dark:text-gray-100 dark:ring-gray-800 dark:hover:bg-gray-800"
-				on:click={() => {
-					showAddUserModal = !showAddUserModal;
-				}}
-			>
-				{$i18n.t('Add User')}
-			</button>
-		</div>
+					{#if query}
+						<div class="self-center pl-1.5 translate-y-[0.5px] rounded-l-xl bg-transparent">
+							<button
+								class="py-0.5 rounded-full transition hover:text-gray-900 dark:hover:text-gray-100 text-gray-500 dark:text-gray-400 px-0"
+								aria-label={$i18n.t('Clear search')}
+								on:click={() => {
+									query = '';
+									handleSearchInput();
+								}}
+							>
+								<XMark className="size-3" strokeWidth="2" />
+							</button>
+						</div>
+					{/if}
+				</div>
+
+				<!-- CUSTOM: total user count -->
+				<div class="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+					{#if query && allTotal !== null}
+						{$i18n.t('{{COUNT}} of {{TOTAL}} users', { COUNT: total, TOTAL: allTotal })}
+					{:else}
+						{$i18n.t('{{COUNT}} users', { COUNT: total })}
+					{/if}
+				</div>
+
+				<button
+					class="ml-1 shrink-0 rounded-lg bg-gray-50 px-2.5 py-1 text-xs text-gray-900 transition ring-1 ring-gray-200 hover:bg-gray-100 dark:bg-gray-850 dark:text-gray-100 dark:ring-gray-800 dark:hover:bg-gray-800"
+					on:click={() => {
+						showAddUserModal = !showAddUserModal;
+					}}
+				>
+					{$i18n.t('Add User')}
+				</button>
+			</div>
+		{/if}
 	</div>
 
 	<div class="scrollbar-hidden relative whitespace-nowrap overflow-x-auto max-w-full">
 		<table class="w-full text-sm text-left text-gray-500 dark:text-gray-400 table-auto max-w-full">
 			<thead class="text-xs text-gray-800 uppercase bg-transparent dark:text-gray-200">
 				<tr class=" border-b-[1.5px] border-gray-50 dark:border-gray-850/30">
+					<!-- CUSTOM: select all on this page -->
+					<th scope="col" class="w-6 pl-2.5 pr-0 py-1.5 font-normal">
+						<div class="flex items-center">
+							<Checkbox
+								ariaLabel={$i18n.t('Select all users on this page')}
+								state={allSelected ? 'checked' : 'unchecked'}
+								indeterminate={selectedIds.length > 0 && !allSelected}
+								disabled={selectableUsers.length === 0}
+								on:change={toggleAll}
+							/>
+						</div>
+					</th>
 					<th
 						scope="col"
 						class="font-normal select-none"
@@ -375,7 +430,24 @@
 			</thead>
 			<tbody class="">
 				{#each users as user (user.id)}
-					<tr class="dark:border-gray-850 text-xs">
+					<tr
+						class="dark:border-gray-850 text-xs transition-colors hover:bg-black/[0.04] dark:hover:bg-white/[0.05] {selectedIds.includes(
+							user.id
+						)
+							? 'bg-black/[0.03] dark:bg-white/[0.04]'
+							: ''}"
+					>
+						<!-- CUSTOM: row selection; your own account cannot be selected -->
+						<td class="w-6 pl-2.5 pr-0 py-1">
+							<div class="flex items-center">
+								<Checkbox
+									ariaLabel={user.name}
+									state={selectedIds.includes(user.id) ? 'checked' : 'unchecked'}
+									disabled={user.id === selfId}
+									on:change={(e) => toggleSelected(user.id, e.detail)}
+								/>
+							</div>
+						</td>
 						<td class="px-3 py-1 font-normal text-gray-900 dark:text-white max-w-48">
 							<div class="flex items-center gap-2">
 								<ProfilePreview {user} side="right" align="center" sideOffset={6}>
