@@ -66,6 +66,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
 - backend/open_webui/main.py (also) — `install_credentials_export(async_engine)` before the OWRF sync lifespan
 - docker-compose.sso.yaml (also) — `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` (empty = off)
+- backend/open_webui/utils/oauth.py (also) — `_normalize_oauth_groups()` after `_parse_blocked_groups`; `update_user_groups` uses it instead of the inline list/str/separator parsing
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -629,3 +630,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Config: `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` in `.env` (export stays off while empty); Postgres published as `${POSTGRES_HOST_PORT:-5432}:5432` on all interfaces.
 - Read-only user: `cosec_reader`, SELECT on `integration.user_tool_credentials` only (SQL in docs/TOOL_CREDENTIALS_EXPORT.md, step 3).
 - Risk (accepted by owner): a second copy of every user's COSEC password, decryptable with the export key; Postgres logins can be tried from the network, so restrict port 5432 to the reading app's IP in the `DOCKER-USER` chain or a security group, and use strong passwords for the owner and `cosec_reader`.
+
+## [2026-12-04] OAuth groups — ignore spaces around department names
+- Problem: on the server, "Technical Support" appeared twice. Some people's Entra `department` value is "Technical Support " (trailing space), and group sync compares names exactly, so it created a second group and put those people in it.
+- Change: `update_user_groups` trims spaces around each name from the group claim, drops blank names and repeats before matching, creating or removing groups.
+- Effect on existing data:
+  - nobody is added to a space-suffixed group any more; at each person's next SSO sign-in they join the trimmed group and leave the duplicate
+  - the duplicate group stays (empty over time) with its own access grants; copy its model/knowledge/tool access to the main group, then delete it
+  - a blank department now leaves the person's groups unchanged (before, it moved them into a group named " ")
+- Files: backend/open_webui/utils/oauth.py (see Upstream touchpoints); backend/scripts/tests/test_oauth_group_names.py (new)
+- Tests: `cd backend && uv run --with pytest python -m pytest scripts/tests/test_oauth_group_names.py -q`
