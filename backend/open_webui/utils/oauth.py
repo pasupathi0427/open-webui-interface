@@ -421,6 +421,25 @@ def _parse_blocked_groups(value) -> list[str]:
     return [group for group in value if isinstance(group, str) and group]
 
 
+# CUSTOM: directory values such as Entra `department` can carry stray spaces
+# ("Technical Support "), which matched no existing group and created a duplicate.
+# Trim each name and drop blank ones before groups are matched, created or removed.
+def _normalize_oauth_groups(claim_data) -> list:
+    if isinstance(claim_data, str):
+        claim_data = claim_data.split(OAUTH_GROUPS_SEPARATOR)
+    if not isinstance(claim_data, list):
+        return []
+    groups = []
+    for group in claim_data:
+        if isinstance(group, str):
+            group = group.strip()
+            if not group:
+                continue
+        if group not in groups:
+            groups.append(group)
+    return groups
+
+
 def get_parsed_and_base_url(server_url) -> tuple[urllib.parse.ParseResult, str]:
     parsed = urllib.parse.urlparse(server_url)
     base_url = f'{parsed.scheme}://{parsed.netloc}'
@@ -1756,16 +1775,7 @@ class OAuthManager(OAuthSessionRefresher):
             if claim_data is None and token_claims is not None:
                 claim_data = _get_claim(token_claims, oauth_claim)
 
-            if isinstance(claim_data, list):
-                user_oauth_groups = claim_data
-            elif isinstance(claim_data, str):
-                # Split by the configured separator if present
-                if OAUTH_GROUPS_SEPARATOR in claim_data:
-                    user_oauth_groups = claim_data.split(OAUTH_GROUPS_SEPARATOR)
-                else:
-                    user_oauth_groups = [claim_data]
-            else:
-                user_oauth_groups = []
+            user_oauth_groups = _normalize_oauth_groups(claim_data)
 
         user_current_groups: list[GroupModel] = await Groups.get_groups_by_member_id(user.id, db=db)
         if oauth_claim and claim_data is None and token_claims is not None and user_current_groups:
