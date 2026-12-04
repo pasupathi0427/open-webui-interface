@@ -40,6 +40,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/chat/Messages/ResponseMessage.svelte — model logo column and model name wrapped in `features.enable_response_model_logo` / `enable_response_model_name` checks (display only)
 - src/lib/components/common/ToolCallDisplay.svelte, src/lib/components/chat/Messages/Markdown/ConsecutiveDetailsGroup.svelte — status icon wrappers → `tool-status` chips (Check instead of CheckCircle), single rotating ChevronDown (`tool-chevron`), slide 300→240ms; group root `tool-group` + content `tool-group-body`. Logic, approvals, embeds unchanged.
 - src/lib/components/chat/Placeholder.svelte — suggestions wrapper `max-w-2xl` → `max-w-3xl w-full` (aligns cards with input box)
+- src/lib/components/chat/Placeholder.svelte — landing always shows suggestion cards (model's own, else defaults), like v0.13.4; v0.13.5's Recent chats list (which replaced the cards once a user had chats) removed from the landing — RecentChats import, `showRecentChats`/`waitingForRecentChats` and the onMount refresh dropped
 - backend/open_webui/main.py (also) — `model_groups` router import + `include_router('/api/v1/model-groups')`
 - src/lib/components/AddConnectionModal.svelte — `ConnectionLabelFields` import; `name`/`groupId` vars, init, reset; `name`/`group_id` in the saved config (admin only, `!direct`); `<ConnectionLabelFields>` above the URL row
 - src/lib/components/admin/Settings/Connections/OpenAIConnection.svelte, OllamaConnection.svelte — `ConnectionLabel` + `hasConnectionLabel` imports. The read-only URL `<input>` is wrapped in `{#if hasConnectionLabel(config)}<ConnectionLabel/>{:else}…{/if}`; the input itself is unchanged, only re-indented.
@@ -66,6 +67,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/i18n/locales/en-US/translation.json (also) — bulk action and user count keys
 - backend/open_webui/utils/machines/managed.py — `RUN_DIR` uses the system temp dir on Windows (upstream hard-codes `/tmp`, which stopped the backend from starting natively)
 - src/lib/components/admin/Settings/Models/RouterModel.svelte — `brandVariant` import + `&theme=` on the router model image
+- src/lib/components/admin/Settings/Models/RouterModelModal.svelte — default router image `favicon.png` → `karix-icons/light-circle.svg` (5 places)
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
@@ -682,5 +684,5 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Risk / regression notes:
   - Back up the prod database before deploying; stop all One UI containers, then start the new version (the history migration runs once at start)
   - Visual check of themes: upstream's `base` palette replaced `gray`, and our themeMode.ts still sets the old `--color-gray-*` overrides (Dark, Karix)
-  - New on the landing page: Recent chats replace the suggestion cards when a model has no suggested prompts of its own
+  - Landing page: upstream shows Recent chats instead of the suggestion cards once a user has chats; we keep the cards (see the Placeholder.svelte touchpoint)
   - Upstream changes worth knowing: default RAG prompt now asks for source numbers per claim; Docling in One UI uses background jobs (RAGFlow's Docling is separate); new env `TOOL_OUTPUT_MAX_CHARS`, `RAG_FULL_TEXT_THRESHOLD`

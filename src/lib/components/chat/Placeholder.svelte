@@ -6,14 +6,14 @@
 	import { marked } from 'marked';
 	import DOMPurify from 'dompurify';
 
-	import { onMount, getContext, tick, createEventDispatcher } from 'svelte';
+	import { getContext, tick, createEventDispatcher } from 'svelte';
 	import { blur, fade } from 'svelte/transition';
 
 	const dispatch = createEventDispatcher();
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder, recentChats, refreshRecentChats } from '$lib/stores';
+	import { config, user, selectedFolder } from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
@@ -26,7 +26,6 @@
 
 	import Suggestions from './Suggestions.svelte';
 	import ContinueFolders from './ContinueFolders.svelte';
-	import RecentChats from './RecentChats.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import EyeSlash from '$lib/components/icons/EyeSlash.svelte';
 	import MessageInput from './MessageInput.svelte';
@@ -129,13 +128,11 @@
 	$: firstName = firstNameOf($user?.name);
 	$: showGreeting = !!firstName && !selectedModelDescription;
 	$: greeting = getGreeting((key, options) => $i18n.t(key, options), firstName);
-	// The model's own suggestions come first, then recent chats, then the default suggestions.
+	// CUSTOM: the landing always shows suggestion cards (the model's own, else the defaults);
+	// upstream v0.13.5 replaces them with a Recent chats list whenever the user has chats.
 	$: modelSuggestionPrompts =
 		resolveLocalizedModelPromptSuggestions(atSelectedModel, $i18n.language) ??
 		resolveLocalizedModelPromptSuggestions(models[selectedModelIdx], $i18n.language);
-	$: showRecentChats = !modelSuggestionPrompts?.length && ($recentChats?.length ?? 0) > 0;
-	// Until recent chats first load, show neither rather than flash the defaults.
-	$: waitingForRecentChats = !modelSuggestionPrompts?.length && $recentChats === null;
 	$: selectedSuggestionPrompts =
 		modelSuggestionPrompts ??
 		resolveLocalizedPromptSuggestions(
@@ -144,10 +141,6 @@
 			$i18n.language,
 			(key) => $i18n.t(key)
 		);
-
-	onMount(() => {
-		refreshRecentChats(localStorage.token);
-	});
 
 	// True when viewing a shared folder the current user doesn't own AND lacks write access
 	$: folderReadOnly =
@@ -293,24 +286,18 @@
 
 		<!-- CUSTOM: max-w-3xl so the suggestion cards line up with the input box (was max-w-2xl); --sc-bleed = mx-5 so the mobile card row reaches the screen edge -->
 		<div class="mx-auto max-w-3xl w-full mt-2 max-md:mt-8" in:fade={{ duration: 200, delay: 200 }}>
-			<!-- Held at the height of either list, so the centred composer doesn't jump when it arrives. -->
+			<!-- Held at the card row's height, so the centred composer doesn't jump when it arrives. -->
 			<div class="mx-5 min-h-[10.5rem]" style="--sc-bleed: 1.25rem">
 				{#if !$temporary}
 					<ContinueFolders />
 				{/if}
-				{#if showRecentChats}
-					<div in:fade={{ duration: 150 }}>
-						<RecentChats chats={$recentChats} showIdentifier={!selectedSuggestionPrompts?.length} />
-					</div>
-				{:else if !waitingForRecentChats}
-					<div in:fade={{ duration: 150 }}>
-						<Suggestions
-							suggestionPrompts={selectedSuggestionPrompts}
-							inputValue={prompt}
-							{onSelect}
-						/>
-					</div>
-				{/if}
+				<div in:fade={{ duration: 150 }}>
+					<Suggestions
+						suggestionPrompts={selectedSuggestionPrompts}
+						inputValue={prompt}
+						{onSelect}
+					/>
+				</div>
 			</div>
 		</div>
 	{/if}

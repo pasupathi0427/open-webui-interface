@@ -53,7 +53,7 @@
 	// LICENSE covers this Open WebUI fallback logo.
 	// Do not alter, remove, obscure, or replace it except as LICENSE permits:
 	// https://docs.openwebui.com/license.
-	let profileImageUrl = `${WEBUI_BASE_URL}/favicon.png`;
+	let profileImageUrl = `${WEBUI_BASE_URL}/static/karix-icons/light-circle.svg`;
 	let description = '';
 
 	const DEFAULT_DECISIONS = {
@@ -173,7 +173,7 @@
 		// LICENSE covers this Open WebUI fallback logo.
 		// Do not alter, remove, obscure, or replace it except as LICENSE permits:
 		// https://docs.openwebui.com/license.
-		profileImageUrl = `${WEBUI_BASE_URL}/favicon.png`;
+		profileImageUrl = `${WEBUI_BASE_URL}/static/karix-icons/light-circle.svg`;
 		description = '';
 		initRoutes();
 		strategy = 'first';
@@ -344,7 +344,7 @@
 							<div class="group relative size-12 shrink-0">
 								<button
 									class="group relative flex size-full items-center overflow-hidden rounded-xl {profileImageUrl !==
-									`${WEBUI_BASE_URL}/favicon.png`
+									`${WEBUI_BASE_URL}/static/karix-icons/light-circle.svg`
 										? 'bg-transparent'
 										: 'bg-base-50 dark:bg-base-850'} ring-1 ring-base-200/70 transition hover:ring-base-300 dark:ring-base-0/10 dark:hover:ring-base-0/20"
 									type="button"
@@ -376,11 +376,11 @@
 									></div>
 								</button>
 
-								{#if profileImageUrl && profileImageUrl !== `${WEBUI_BASE_URL}/favicon.png`}
+								{#if profileImageUrl && profileImageUrl !== `${WEBUI_BASE_URL}/static/karix-icons/light-circle.svg`}
 									<button
 										class="absolute left-1/2 top-full mt-1 -translate-x-1/2 text-[0.5rem] leading-none text-base-400 opacity-0 transition group-hover:opacity-60 hover:text-base-500 hover:opacity-100 group-focus-within:opacity-60 dark:text-base-600 dark:hover:text-base-400"
 										on:click={() => {
-											profileImageUrl = `${WEBUI_BASE_URL}/favicon.png`;
+											profileImageUrl = `${WEBUI_BASE_URL}/static/karix-icons/light-circle.svg`;
 										}}
 										type="button"
 									>
