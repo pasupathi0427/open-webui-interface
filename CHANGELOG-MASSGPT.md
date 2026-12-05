@@ -74,6 +74,8 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/main.py (also) — `install_credentials_export(async_engine)` before the OWRF sync lifespan
 - docker-compose.sso.yaml (also) — `TOOL_CREDENTIALS_EXPORT`, `TOOL_CREDENTIALS_EXPORT_KEY` (empty = off)
 - backend/open_webui/utils/oauth.py (also) — `_normalize_oauth_groups()` after `_parse_blocked_groups`; `update_user_groups` uses it instead of the inline list/str/separator parsing
+- src/lib/components/chat/Messages/CodeBlock.svelte — `EmailDraft` import; `showEmailCard`/`showEmailSource`; `<EmailDraft>` above the code view, which gets `class:hidden={showEmailCard}`
+- src/lib/i18n/locales/en-US/translation.json (also) — email draft card keys
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -697,3 +699,16 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
   - a blank department now leaves the person's groups unchanged (before, it moved them into a group named " ")
 - Files: backend/open_webui/utils/oauth.py (see Upstream touchpoints); backend/scripts/tests/test_oauth_group_names.py (new)
 - Tests: `cd backend && uv run --with pytest python -m pytest scripts/tests/test_oauth_group_names.py -q`
+
+## [2026-12-05] Email draft card — ```email blocks render like a mail draft
+- Branch: `feature/email-draft-card` (from release_UAT)
+- Requirement: when the assistant drafts an email, show it as a draft card (recipients, subject, body) with Copy and Open in mail app, like other chat apps do.
+- Files created:
+  - src/lib/utils/emailDraft.ts — `parseEmailDraft` (To/Cc/Bcc/Subject header lines, then the body), `buildMailto`, `bodyToPlainText`, `MAILTO_MAX_LENGTH`
+  - src/lib/utils/emailDraft.test.ts — parser, streaming and mailto injection tests
+  - src/lib/components/chat/Messages/EmailDraft.svelte — the card: subject, View source, Copy email body (rich text), Open in mail app; Recipients/Cc/Bcc/Subject rows; body through `Markdown` with `allowHtml`/`allowRemoteContent` off
+- Files modified: CodeBlock.svelte, en-US translation.json (see Upstream touchpoints)
+- Model side: `owui-workspace/skills/email-draft.md` (local) tells the model to write drafts as ```email blocks; attach it to the models that should use it.
+- Security: the block is untrusted model output. Headers render as text with control characters removed; the body's HTML and images render as text; each mailto field is URL-encoded on its own, so a field cannot add recipients or headers; only `mailto:` links are built; nothing is sent, the mail app opens a draft for the user to review.
+- Long emails: mailto links over 1800 characters open without the body, and the body is copied for pasting (some mail apps cut long links).
+- Tests: `npx vitest run src/lib/utils/emailDraft.test.ts` (9 passed)

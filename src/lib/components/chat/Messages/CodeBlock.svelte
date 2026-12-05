@@ -21,6 +21,7 @@
 
 	import CodeEditor from '$lib/components/common/CodeEditor.svelte';
 	import DiffBlock from './DiffBlock.svelte';
+	import EmailDraft from './EmailDraft.svelte'; // CUSTOM: ```email blocks render as a draft card
 	import SvgPanZoom from '$lib/components/common/SVGPanZoom.svelte';
 
 	import ChevronUp from '$lib/components/icons/ChevronUp.svelte';
@@ -60,6 +61,9 @@
 	let _code = '';
 	$: _code = code;
 	$: isDiff = ['diff', 'patch'].includes(lang.trim().toLowerCase());
+	// CUSTOM: email draft card; "View source" shows the plain code view below it instead.
+	$: showEmailCard = lang.trim().toLowerCase() === 'email' && !showEmailSource;
+	let showEmailSource = false;
 	let editingDiff = false;
 
 	let _token = null;
@@ -456,7 +460,10 @@
 	});
 </script>
 
-<div>
+{#if showEmailCard}
+	<EmailDraft {id} {code} onShowSource={() => (showEmailSource = true)} />
+{/if}
+<div class:hidden={showEmailCard}>
 	<div
 		class="relative {className} flex flex-col rounded-2xl border border-base-100/30 dark:border-base-850/30 my-0.5 overflow-clip"
 		dir="ltr"
