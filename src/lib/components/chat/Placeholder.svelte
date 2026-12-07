@@ -13,7 +13,7 @@
 
 	import { updateFolderById } from '$lib/apis/folders';
 
-	import { config, user, selectedFolder } from '$lib/stores';
+	import { config, user, selectedFolder, announcementVisible } from '$lib/stores';
 	import { sanitizeResponseContent, extractCurlyBraceWords } from '$lib/utils';
 	import {
 		resolveLocalizedModelDescription,
@@ -262,7 +262,14 @@
 			<div class="w-full flex flex-col justify-center items-center max-md:contents">
 				<!-- CUSTOM: "Chat space at a glance" (admin toggle) -->
 				{#if $config?.features?.enable_chat_glance}
-					<div class="w-full @md:max-w-3xl mb-6 md:-translate-y-20"><ChatGlance /></div>
+					<!-- CUSTOM: pulled up less while the announcement ribbon shows, so the two don't touch -->
+					<div
+						class="w-full @md:max-w-3xl mb-6 transition-transform duration-300 {$announcementVisible
+							? 'max-md:mt-12 md:-translate-y-4'
+							: 'md:-translate-y-20'}"
+					>
+						<ChatGlance />
+					</div>
 				{/if}
 				<!-- CUSTOM: landing greeting (reference .lp-eyebrow) -->
 				<LandingHero />

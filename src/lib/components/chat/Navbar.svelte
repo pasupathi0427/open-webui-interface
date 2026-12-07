@@ -24,6 +24,7 @@
 
 	import PencilSquare from '../icons/PencilSquare.svelte';
 	import Banner from '../common/Banner.svelte';
+	import AnnouncementBar from '../common/AnnouncementBar.svelte'; // CUSTOM
 	import Sidebar from '../icons/Sidebar.svelte';
 
 	import ChatBubbleDotted from '../icons/ChatBubbleDotted.svelte';
@@ -94,7 +95,7 @@
 		);
 	}
 
-	let closedBannerIds = [];
+	let closedBannerIds: string[] = []; // CUSTOM: typed for AnnouncementBar
 
 	const getDismissedBannerIds = (): string[] => {
 		try {
@@ -397,28 +398,27 @@
 						/>
 					{/if}
 
-					{#each $banners.filter((b) => !closedBannerIds.includes(b.id) && !(b.dismissible && getDismissedBannerIds().includes(b.id))) as banner (banner.id)}
-						<Banner
-							className="px-[11px] rounded-lg"
-							{banner}
-							on:dismiss={(e) => {
-								const bannerId = e.detail;
-
-								if (banner.dismissible) {
-									localStorage.setItem(
-										'dismissedBannerIds',
-										JSON.stringify(
-											[bannerId, ...getDismissedBannerIds()].filter((id) =>
-												$banners.find((b) => b.id === id)
-											)
+					<!-- CUSTOM: all admin banners share one rotating announcement ribbon -->
+					<AnnouncementBar
+						banners={$banners.filter(
+							(b) =>
+								!closedBannerIds.includes(b.id) &&
+								!(b.dismissible && getDismissedBannerIds().includes(b.id))
+						)}
+						onDismiss={(banner) => {
+							if (banner.dismissible) {
+								localStorage.setItem(
+									'dismissedBannerIds',
+									JSON.stringify(
+										[banner.id, ...getDismissedBannerIds()].filter((id) =>
+											$banners.find((b) => b.id === id)
 										)
-									);
-								} else {
-									closedBannerIds = [...closedBannerIds, bannerId];
-								}
-							}}
-						/>
-					{/each}
+									)
+								);
+							}
+							closedBannerIds = [...closedBannerIds, banner.id];
+						}}
+					/>
 				</div>
 			</div>
 		{/if}

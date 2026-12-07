@@ -184,6 +184,8 @@ export const machines: Writable<any[] | null> = writable(null);
 export const pyodideWorker: Writable<Worker | null> = writable(null);
 
 export const banners: Writable<Banner[]> = writable([]);
+// CUSTOM: true while the announcement ribbon shows; the landing page makes room for it
+export const announcementVisible = writable(false);
 
 export const settings: Writable<Settings> = writable({});
 

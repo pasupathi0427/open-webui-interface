@@ -76,6 +76,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/oauth.py (also) — `_normalize_oauth_groups()` after `_parse_blocked_groups`; `update_user_groups` uses it instead of the inline list/str/separator parsing
 - src/lib/components/chat/Messages/CodeBlock.svelte — `EmailDraft` import; `showEmailCard`/`showEmailSource`; `<EmailDraft>` above the code view, which gets `class:hidden={showEmailCard}`
 - src/lib/i18n/locales/en-US/translation.json (also) — email draft card keys
+- src/lib/components/chat/Navbar.svelte (also) — `AnnouncementBar` import; `closedBannerIds: string[]`; the `{#each $banners…}<Banner>` loop replaced by one `<AnnouncementBar>` with the same dismissal rules (license banners unchanged)
+- src/lib/i18n/locales/en-US/translation.json (also) — announcement ribbon keys
+- src/lib/stores/index.ts (also) — `announcementVisible` store (set by AnnouncementBar)
+- src/lib/components/chat/Placeholder.svelte (also) — `announcementVisible` import; the ChatGlance wrapper is pulled up less (`md:-translate-y-4`, phones `mt-12`) while the ribbon shows, `md:-translate-y-20` otherwise
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -712,3 +716,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Security: the block is untrusted model output. Headers render as text with control characters removed; the body's HTML and images render as text; each mailto field is URL-encoded on its own, so a field cannot add recipients or headers; only `mailto:` links are built; nothing is sent, the mail app opens a draft for the user to review.
 - Long emails: mailto links over 1800 characters open without the body, and the body is copied for pasting (some mail apps cut long links).
 - Tests: `npx vitest run src/lib/utils/emailDraft.test.ts` (9 passed)
+
+## [2026-12-05] Announcement ribbon — all admin banners in one rotating bar
+- Branch: `feature/announcement-banners` (from feature/email-draft-card)
+- Requirement: several banners took one row each and looked cluttered; show announcements so they stand out, even with four at once.
+- Files created: src/lib/components/common/AnnouncementBar.svelte — one slim pill as wide as the landing content, lightly tinted with the current message's type colour (Error red, Warning amber, Success green, Info blue) and a thin coloured outline, centred text, a coloured dot (pulsing on errors and warnings) and the type in colour; most severe first; rotates every 6 s (paused on hover, focus or while the list is open); text too long for the bar scrolls once like a ticker (a lone message replays it); ‹ 2/4 › controls, a chevron that opens every announcement as a list, ✕ per message; "Learn More" uses the banner's own http(s) link; reduced-motion users get no animation
+- Files modified: Navbar.svelte, Placeholder.svelte, stores/index.ts, en-US translation.json (see Upstream touchpoints)
+- Spacing: only when both the ribbon and At a glance show, the glance cards move down so they don't touch the ribbon; with either one off the layout is unchanged
+- Fixes on the way: upstream's Banner "Learn More" ignored the banner URL (always `/` or whitepaper.pdf); the ribbon uses the configured link
+- Dismissal: unchanged — a dismissible banner stays hidden (localStorage `dismissedBannerIds`); a non-dismissible one hides until the page reloads
+- Content: admin-written markdown, sanitised with DOMPurify before rendering; only http(s) links are offered
