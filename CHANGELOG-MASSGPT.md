@@ -726,3 +726,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Fixes on the way: upstream's Banner "Learn More" ignored the banner URL (always `/` or whitepaper.pdf); the ribbon uses the configured link
 - Dismissal: unchanged — a dismissible banner stays hidden (localStorage `dismissedBannerIds`); a non-dismissible one hides until the page reloads
 - Content: admin-written markdown, sanitised with DOMPurify before rendering; only http(s) links are offered
+
+## [2026-12-07] Fix — "At a glance" cards missing after a page refresh
+
+- `src/lib/components/chat/Placeholder/ChatGlance.svelte` — the most-used-model lookup read `$models.find(...)` while the models list was still `null` on a fresh load. The error stopped the cards from drawing until the next in-app New Chat. The lookup now falls back to an empty list until models load.

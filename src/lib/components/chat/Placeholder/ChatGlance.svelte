@@ -58,7 +58,7 @@
 
 	$: s = $usageStatus;
 	$: pctLeft = s ? Math.max(0, Math.round((s.remaining / Math.max(s.allowance, 1)) * 100)) : 0;
-	$: topModel = topModelId ? $models.find((m) => m.id === topModelId) : null;
+	$: topModel = topModelId ? ($models ?? []).find((m) => m.id === topModelId) : null;
 	$: topModelName = topModel ? resolveLocalizedModelName(topModel, $i18n.language) : topModelId;
 
 	const RING = 2 * Math.PI * 15;
