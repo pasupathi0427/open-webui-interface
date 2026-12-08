@@ -10,6 +10,7 @@ from open_webui.models.models import ModelForm, ModelMeta, ModelParams, Models
 from open_webui.models.users import Users
 from open_webui.utils.access_control import migrate_access_control
 from open_webui.utils.misc import get_content_from_message
+from open_webui.utils.systemone import post_systemone  # CUSTOM
 from open_webui.utils.task import render_template
 from open_webui.utils.tool_search import (
     parse_decision_scores,
@@ -68,8 +69,10 @@ async def score_routes_with_decisions(
             for name, route in routes.items()
         ],
     }
+    # CUSTOM: System One proxy for servers that only serve /systemone (e.g. Kev).
+    post = post_systemone if decisions.get('use_systemone_proxy') else post_decisions
     async with asyncio.timeout(DECISIONS_TIMEOUT_SECONDS):
-        response = await post_decisions(payload, base_url, decisions.get('api_key') or '')
+        response = await post(payload, base_url, decisions.get('api_key') or '')
     return parse_decision_scores(response, set(routes))
 
 

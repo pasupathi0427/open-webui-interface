@@ -68,6 +68,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/machines/managed.py — `RUN_DIR` uses the system temp dir on Windows (upstream hard-codes `/tmp`, which stopped the backend from starting natively)
 - src/lib/components/admin/Settings/Models/RouterModel.svelte — `brandVariant` import + `&theme=` on the router model image
 - src/lib/components/admin/Settings/Models/RouterModelModal.svelte — default router image `favicon.png` → `karix-icons/light-circle.svg` (5 places)
+- src/lib/components/admin/Settings/Models/RouterModelModal.svelte (also) — `Switch` import, `use_systemone_proxy: false` in `DEFAULT_DECISIONS`, "Use System One proxy" switch under the Decisions prompt
+- backend/open_webui/routers/configs.py — `RouterModelDecisionsConfig.use_systemone_proxy: bool = False`
+- backend/open_webui/utils/router_models.py — `post_systemone` import; `score_routes_with_decisions` posts through `post_systemone` when `use_systemone_proxy` is on
+- src/lib/i18n/locales/en-US/translation.json (also) — "Use System One proxy" and its description
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
@@ -815,3 +819,11 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Why (owner): Jira assistant answers are now tables, and on hover the Copy and Export-to-CSV buttons sat on top of the last heading (e.g. "UPDATED").
 - src/lib/components/chat/Messages/Markdown/MarkdownTokens.svelte: the last header cell gets extra right padding (`pr-14!`) so the buttons sit in empty space; the button group gets a rounded translucent background so headings scrolled under it on wide tables don't show through. Applies to every Markdown table in chat.
 - Checks: Prettier clean. Not checked in a browser by Claude (extension offline); the owner asked to release after the local dev server picked it up.
+
+## [2026-12-07] Router models — System One proxy for Kev
+
+- Why: Kev (and other System One servers) only serve `POST /v1/systemone`, while router models call the OpenAI Decisions format at `{base}/decisions`. Laya on Verdict serves `/v1/decisions` and needs no proxy.
+- New file `backend/open_webui/utils/systemone.py`: turns the router's Decisions request into System One (`input` → `state`, each predicate → a `noul` question keyed by its name), posts it to `{base}/systemone` (Bearer key if set, 15 s HTTP timeout, router's 5 s limit still applies) and turns `answers.<name>.noul` back into predicate probabilities. The existing `parse_decision_scores` still validates every answer, so a missing, extra, refused or out-of-range answer fails the call and the router falls back to its default routes.
+- Switch: Admin › Router models › edit › Decisions API › "Use System One proxy", off by default. Off = unchanged `/decisions` call.
+- Tests: `backend/scripts/tests/test_router_systemone.py` (translation both ways, bad answers, toggle on/off/missing; optional live check with `SYSTEMONE_TEST_URL`).
+- Files modified: configs.py, router_models.py, RouterModelModal.svelte, en-US translation.json (see Upstream touchpoints)

@@ -775,6 +775,7 @@ class RouterModelDecisionsConfig(BaseModel):
     model: str = 'gpt-6-luna'
     threshold: float = Field(default=0.5, ge=0, le=1)
     prompt: str = ''
+    use_systemone_proxy: bool = False  # CUSTOM: call {base}/systemone and translate (Kev)
 
 
 class RouterModelConfig(BaseModel):

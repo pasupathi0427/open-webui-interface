@@ -22,6 +22,7 @@
 	import LanguageModeSelect from '$lib/components/common/LanguageModeSelect.svelte';
 	import LocalizedField from '$lib/components/common/LocalizedField.svelte';
 	import ModelSettingsSection from '$lib/components/workspace/Models/ModelSettingsSection.svelte';
+	import Switch from '$lib/components/common/Switch.svelte'; // CUSTOM
 
 	export let show = false;
 	export let edit = false;
@@ -61,7 +62,8 @@
 		api_key: '',
 		model: 'gpt-6-luna',
 		threshold: 0.5,
-		prompt: ''
+		prompt: '',
+		use_systemone_proxy: false // CUSTOM
 	};
 
 	let patternRoutes = [];
@@ -713,6 +715,26 @@
 											ariaLabel={$i18n.t('Prompt')}
 											rows={1}
 										/>
+										<!-- CUSTOM: System One proxy for servers that only serve /systemone (e.g. Kev) -->
+										<div class="flex items-center justify-between gap-2 pt-1">
+											<div class="min-w-0">
+												<div id="router-systemone-proxy-label" class="text-xs">
+													{$i18n.t('Use System One proxy')}
+												</div>
+												<div class="text-[0.6875rem] text-base-400 dark:text-base-600">
+													{$i18n.t(
+														'For decision servers that only serve /systemone, such as Kev. Sends the conditions to {{url}} and translates the answers.',
+														{
+															url: `${(decisions.api_base_url || '').replace(/\/+$/, '')}/systemone`
+														}
+													)}
+												</div>
+											</div>
+											<Switch
+												bind:state={decisions.use_systemone_proxy}
+												ariaLabelledbyId="router-systemone-proxy-label"
+											/>
+										</div>
 									</div>
 								</ModelSettingsSection>
 							{/if}
