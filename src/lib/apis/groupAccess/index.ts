@@ -10,6 +10,8 @@ export type AccessItem = {
 	tool_ids?: string[];
 	skill_ids?: string[];
 	knowledge_ids?: string[];
+	/** tools only: set for tool servers from Settings › Integrations */
+	integration?: 'mcp' | 'openapi';
 };
 export type GroupAccess = Record<'model' | 'tool' | 'skill' | 'prompt' | 'knowledge', AccessItem[]>;
 

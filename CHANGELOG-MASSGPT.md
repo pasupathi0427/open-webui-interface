@@ -730,3 +730,18 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 ## [2026-12-07] Fix — "At a glance" cards missing after a page refresh
 
 - `src/lib/components/chat/Placeholder/ChatGlance.svelte` — the most-used-model lookup read `$models.find(...)` while the models list was still `null` on a fresh load. The error stopped the cards from drawing until the next in-app New Chat. The lookup now falls back to an empty list until models load.
+
+## [2026-12-08] Group Access tab — Grant all per model, per-category counts, Integration tools
+
+- Why (owner): granting a group a model meant ticking its tools, skills and knowledge one by one, and tools from Settings › Integrations (e.g. the Jira MCP server) were missing from the tab, so models using them could not be fully granted here.
+- `src/lib/components/admin/Users/Groups/AccessTab.svelte`
+  - Each model row shows one summary pill of what the group can use per category (`Tools 1/2 · Skills 2/2 · Knowledge 0/1`; an item shared with everyone counts as usable), coloured by the model's real state: green = model ticked and everything granted, amber = model ticked but something missing, grey = model not ticked yet.
+  - One fixed-width action: **Grant all** (ticks the model and everything it uses) until complete, then **Remove all** (unticks the model and its dependencies, keeping any another ticked model still uses). Models that use nothing show no pill or button (the checkbox does the same).
+  - The chevron (or the counts) expands the row to tick/untick each dependency, grouped by category.
+  - Tool rows from Integrations carry an "Integration · MCP/OpenAPI" badge.
+- `backend/open_webui/routers/group_access.py`
+  - GET lists ENABLED tool servers under `tool` with the ids models store in `toolIds` (`server:mcp:<id>`, `server:<id or index>`), marked `integration`. Disabled connections are not listed and never changed.
+  - POST grants/revokes them in the connection's `config.access_grants` (same list the Integrations editor writes): only this group's `read` entry is added or removed; other groups, users, everyone and write entries are kept. One config save, then `CONFIG_TOOL_SERVERS_UPDATED`.
+- `src/lib/apis/groupAccess/index.ts` — `integration` on tool items.
+- `src/lib/i18n/locales/en-US/translation.json` — 8 keys.
+- Tests: `backend/scripts/tests/test_group_access_integrations.py` (enabled only, ids, grant/revoke keep other entries, disabled untouched, tool servers off) — 5 passed. svelte-check: no errors in the changed files.
