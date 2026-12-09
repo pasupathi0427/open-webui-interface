@@ -80,6 +80,18 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/i18n/locales/en-US/translation.json (also) — announcement ribbon keys
 - src/lib/stores/index.ts (also) — `announcementVisible` store (set by AnnouncementBar)
 - src/lib/components/chat/Placeholder.svelte (also) — `announcementVisible` import; the ChatGlance wrapper is pulled up less (`md:-translate-y-4`, phones `mt-12`) while the ribbon shows, `md:-translate-y-20` otherwise
+- backend/open_webui/models/automations.py — `AutomationData.notify`; `AutomationRunTable.insert`: `result` param + success branch that adds the "Notify me" Inbox item (savepoint) and a local `emit_changes` import
+- backend/open_webui/models/notifications.py — `AutomationResultData` + `automation.run_completed` in `DATA_TYPES`
+- backend/open_webui/utils/inbox.py — `validate_source` branch, visibility list and `consume_event` branch for `automation.run_completed`
+- backend/open_webui/utils/automations.py — `import re`; both success `_record_run` calls pass a result preview; `_record_run(result=)`; `_result_preview()`
+- backend/open_webui/routers/notifications.py — `delete` import; `DELETE /inbox/{id}` (remove own item)
+- src/lib/apis/notifications/inbox.ts — `automation.run_completed` label, `chat_id`/`channel_id` data fields, `removeInboxItem()`
+- src/lib/apis/automations/index.ts — `notify?` on automation data
+- src/lib/components/layout/InboxHost.svelte — `automation.run_completed` opens the result chat / channel message
+- src/lib/components/layout/InboxPanel.svelte — row wrapped in `group relative` div; × remove on read items (`remove()`, XMark import); `automation.run_completed` preview `line-clamp-4` + `title` tooltip
+- src/lib/components/automations/AutomationEditor.svelte — `notify` field (reset/dirty/save) + "Notify me" row with Switch, Bell import
+- src/lib/components/AutomationModal.svelte — `notify` field (edit/clone/new/save) + toolbar "Notify me" toggle, Bell import
+- src/lib/i18n/locales/en-US/translation.json (also) — Notify me / remove-from-list keys
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -745,3 +757,12 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - `src/lib/apis/groupAccess/index.ts` — `integration` on tool items.
 - `src/lib/i18n/locales/en-US/translation.json` — 8 keys.
 - Tests: `backend/scripts/tests/test_group_access_integrations.py` (enabled only, ids, grant/revoke keep other entries, disabled untouched, tool servers off) — 5 passed. svelte-check: no errors in the changed files.
+
+## [2026-12-09] Automations "Notify me" + remove items from the Inbox
+
+- Why (owner): an automation's result was only visible by opening its chat; users want it in the bell (Inbox) like other activity. Inbox items could not be removed once read.
+- Notify me (off by default) in the automation editor (Properties) and the create modal toolbar. When on, each SUCCESSFUL run adds an "Automation finished" item for the automation's OWNER only: title = automation name, preview = the reply as plain text, up to ~300 chars with one line per paragraph or bullet ("• ", thinking blocks and markdown stripped); the Inbox shows up to 4 lines of it and the whole preview on hover. Clicking it opens the run's chat (channel automations: the channel message). Failed runs keep upstream's "Automation failed" item; nothing is doubled.
+- The Inbox item is written in the run record's transaction, inside a savepoint, so an Inbox failure never loses the run; the live bell update follows the commit. Needs notifications enabled (`ENABLE_NOTIFICATIONS`, default on) and the owner's Automations feature (as for any automation).
+- Inbox: every READ item (any kind: comments, mentions, automation failed/finished, calendar, announcements) shows a × ("Remove from list") that deletes that item for the user (`DELETE /api/v1/notifications/inbox/{id}`, own items only, 404 otherwise); other open tabs refresh via the existing socket event.
+- Files: see the touchpoints above; new test `backend/scripts/tests/test_automation_notify.py` (notify on/off, owner only, channel link, failed run unchanged, remove own item only, preview text) — 6 passed.
+- svelte-check: no new errors except 3 of the pre-existing untyped-`i18n` kind in AutomationModal.svelte (one per new translated string).

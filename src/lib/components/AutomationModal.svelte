@@ -10,6 +10,7 @@
 	import ModelDropdown from '$lib/components/automations/ModelDropdown.svelte';
 	import MachineDropdown from '$lib/components/automations/MachineDropdown.svelte';
 	import WebhookDropdown from '$lib/components/automations/WebhookDropdown.svelte';
+	import Bell from '$lib/components/icons/Bell.svelte'; // CUSTOM: "Notify me"
 	import { getMachines, type MachineServer } from '$lib/apis/machines';
 	import DestinationDropdown from '$lib/components/automations/DestinationDropdown.svelte';
 	import { getFolders } from '$lib/apis/folders';
@@ -55,6 +56,7 @@
 	let is_active = true;
 	let webhookEnabled = false;
 	let webhookAllowGet = false;
+	let notify = false; // CUSTOM: "Notify me"
 
 	let loading = false;
 	let foldersLoaded = false;
@@ -140,6 +142,7 @@
 					// An untouched schedule keeps its stored start date.
 					rrule: sourceRrule && rrule === savedRrule ? sourceRrule : rrule,
 					webhook: webhookEnabled ? { allow_get: webhookAllowGet } : null,
+					notify, // CUSTOM
 					machine: machineServerId
 						? { server_id: machineServerId, cwd: machineCwd.trim() || undefined }
 						: undefined,
@@ -198,6 +201,7 @@
 			is_active = automation.is_active;
 			webhookEnabled = !!automation.data.webhook;
 			webhookAllowGet = !!automation.data.webhook?.allow_get;
+			notify = !!automation.data.notify; // CUSTOM
 			scheduleDropdown?.parseRrule(automation.data.rrule);
 		} else if (cloneFrom) {
 			name = cloneFrom.name;
@@ -217,6 +221,7 @@
 			is_active = true;
 			webhookEnabled = !!cloneFrom.data.webhook;
 			webhookAllowGet = !!cloneFrom.data.webhook?.allow_get;
+			notify = !!cloneFrom.data.notify; // CUSTOM
 			scheduleDropdown?.parseRrule(cloneFrom.data.rrule);
 		} else {
 			name = '';
@@ -230,6 +235,7 @@
 			is_active = true;
 			webhookEnabled = false;
 			webhookAllowGet = false;
+			notify = false; // CUSTOM
 		}
 		savedRrule = scheduleDropdown?.buildRrule?.() ?? '';
 		initialized = true;
@@ -289,6 +295,22 @@
 						align="start"
 					/>
 				{/if}
+
+				<!-- CUSTOM: "Notify me" — each successful run adds its result to your notifications -->
+				<button
+					type="button"
+					role="switch"
+					aria-checked={notify}
+					aria-label={$i18n.t('Notify me')}
+					title={$i18n.t('Each successful run adds its result to your notifications')}
+					class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl text-xs transition {notify
+						? 'text-base-1000 dark:text-base-100'
+						: 'text-base-600 dark:text-base-400'} hover:text-base-900 dark:hover:text-base-100"
+					on:click={() => (notify = !notify)}
+				>
+					<Bell className="size-3.5 shrink-0" strokeWidth="2" />
+					{#if notify}<span class="whitespace-nowrap">{$i18n.t('Notify me')}</span>{/if}
+				</button>
 
 				<ModelDropdown
 					bind:model_id

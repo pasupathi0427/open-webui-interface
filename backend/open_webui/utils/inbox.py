@@ -69,6 +69,13 @@ async def validate_source(event_type, resource_type, resource_id, object_type, o
             and obj.automation_id == resource_id
             and obj.status == 'error'
         )
+    elif event_type == 'automation.run_completed':  # CUSTOM: "Notify me" automations
+        valid = (
+            object_type == 'automation_run'
+            and resource_type == 'automation'
+            and obj.automation_id == resource_id
+            and obj.status == 'success'
+        )
     elif event_type == 'calendar.alert':
         valid = (
             object_type == 'calendar_event'
@@ -225,7 +232,7 @@ async def visible_clause(user, db):
         ('comment', 'resource_id', ['comment.created', 'comment.replied', 'comment.mentioned']),
         ('message', 'channel_id', ['channel.mentioned', 'channel.replied']),
         ('chat_message', 'chat_id', ['chat.mentioned']),
-        ('automation_run', 'automation_id', ['automation.run_failed']),
+        ('automation_run', 'automation_id', ['automation.run_failed', 'automation.run_completed']),  # CUSTOM
         ('calendar_event', 'calendar_id', ['calendar.alert']),
     ):
         model = models[kind]
@@ -502,6 +509,28 @@ async def consume_event(event, db):
             resource_id=automation.id,
             object_type='automation_run',
             object_id=run.id,
+            db=db,
+        )
+    elif event.event == EVENTS.AUTOMATION_RUN_COMPLETED.name:
+        # CUSTOM: "Notify me" automations — owner only, successful runs only.
+        run = await db.get(models['automation_run'], event.data.get('run_id'))
+        automation = await db.get(models['automation'], subject_id)
+        if not run or not automation or run.automation_id != automation.id:
+            raise ValueError('Automation result event requires its persisted run')
+        if not (automation.data or {}).get('notify'):
+            return set()
+        return await insert_notifications(
+            recipients={automation.user_id: event.event},
+            event_key=event.id,
+            resource_type='automation',
+            resource_id=automation.id,
+            object_type='automation_run',
+            object_id=run.id,
+            data={
+                key: event.data[key]
+                for key in ('message', 'chat_id', 'channel_id', 'message_id')
+                if event.data.get(key)
+            },
             db=db,
         )
     elif event.event == EVENTS.CALENDAR_ALERT.name:

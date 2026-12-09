@@ -127,6 +127,7 @@ class AutomationData(BaseModel):
     machine: Optional[AutomationMachineConfig] = None
     target: Optional[AutomationTarget] = None
     webhook: Optional[AutomationWebhook] = None
+    notify: bool = False  # CUSTOM: "Notify me" — successful runs go to the owner's Inbox
 
     @model_validator(mode='before')
     @classmethod
@@ -482,6 +483,7 @@ class AutomationRunTable:
         *,
         request=None,
         event_actor=None,
+        result: Optional[dict] = None,  # CUSTOM: {'message', 'channel_id'?, 'message_id'?} for "Notify me"
         db: Optional[AsyncSession] = None,
     ) -> AutomationRunModel:
         async with get_async_db_context(db) as db:
@@ -520,7 +522,40 @@ class AutomationRunTable:
                         },
                     )
                     recipients = await consume_event(event, db=db)
+            elif status == 'success' and result is not None:
+                # CUSTOM: "Notify me" — the owner's Inbox gets the result, in the run's transaction.
+                # Not published here: the runner publishes AUTOMATION_RUN_COMPLETED itself.
+                from open_webui.events import EVENTS, build_event
+                from open_webui.models.notifications import emit_changes  # local name in this function
+                from open_webui.utils.inbox import consume_event
+
+                automation = await db.get(Automation, automation_id)
+                if automation and (automation.data or {}).get('notify'):
+                    completed = build_event(
+                        request,
+                        EVENTS.AUTOMATION_RUN_COMPLETED,
+                        actor=event_actor,
+                        subject_id=automation_id,
+                        event_id=f'automation-run:{row.id}',
+                        data={
+                            'run_id': row.id,
+                            'name': automation.name,
+                            'user_id': automation.user_id,
+                            'message': result.get('message') or 'The run finished.',
+                            **({'chat_id': chat_id} if chat_id and not chat_id.startswith('channel:') else {}),
+                            **{k: result[k] for k in ('channel_id', 'message_id') if result.get(k)},
+                        },
+                    )
+                    try:
+                        # A failed Inbox write must never lose the run record.
+                        async with db.begin_nested():
+                            recipients = await consume_event(completed, db=db)
+                    except Exception:
+                        log.exception('Could not add the automation result to the Inbox')
+                        recipients = set()
             await db.commit()
+            if recipients and event is None:
+                await emit_changes(recipients)  # CUSTOM: live Inbox update for "Notify me"
             if event is not None:
                 await emit_changes(recipients)
                 if request is not None:

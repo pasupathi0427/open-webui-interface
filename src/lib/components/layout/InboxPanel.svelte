@@ -5,9 +5,11 @@
 	import {
 		inboxRequest,
 		inboxLabels,
+		removeInboxItem, // CUSTOM
 		type InboxItem,
 		type InboxPage
 	} from '$lib/apis/notifications/inbox';
+	import XMark from '$lib/components/icons/XMark.svelte'; // CUSTOM
 	import Spinner from '$lib/components/common/Spinner.svelte';
 	import Loader from '$lib/components/common/Loader.svelte';
 	import Bell from '$lib/components/icons/Bell.svelte';
@@ -111,6 +113,21 @@
 			if (alive) selecting = null;
 		}
 	};
+	// CUSTOM: remove a read item from the list (deleted on the server; other tabs refresh via socket)
+	let removing: string | null = null;
+	const remove = async (item: InboxItem) => {
+		if (removing) return;
+		removing = item.id;
+		try {
+			await removeInboxItem(item.id);
+			if (alive) items = items.filter((i) => i.id !== item.id);
+			void refreshInboxCount();
+		} catch (e) {
+			if (alive) error = String(e instanceof Error ? e.message : e);
+		} finally {
+			if (alive) removing = null;
+		}
+	};
 	const keydown = (event: KeyboardEvent) => {
 		if (
 			active &&
@@ -164,71 +181,93 @@
 				>
 					{$i18n.t(dateLabel(item.created_at))}
 				</div>{/if}
-			<button
-				type="button"
-				class="my-0.5 flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-start font-normal hover:bg-base-100 dark:hover:bg-base-900 transition-colors duration-75 disabled:opacity-60"
-				disabled={!!selecting}
-				on:click={() => select(item)}
-			>
-				<span class="sr-only">{$i18n.t(item.read_at ? 'Read' : 'Unread')}</span>
-				<span class="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
-					{#if item.actor}
-						<ProfileImage
-							src={`${WEBUI_API_BASE_URL}/users/${encodeURIComponent(item.actor.id)}/profile/image`}
-							className="size-5 rounded-full!"
-						/>
-					{:else}
-						<Bell className="size-3.5 text-base-500 dark:text-base-400" />
-					{/if}
-					{#if item.is_new}
-						<span
-							class="absolute -bottom-0.5 -end-0.5 size-1.5 rounded-full bg-sky-500 ring-2 ring-base-50 dark:bg-sky-400 dark:ring-base-950"
-							aria-label={$i18n.t('New')}
-						></span>
-					{/if}
-				</span>
-				<div class="min-w-0 flex-1">
-					<div class="flex items-start gap-1.5">
-						<span
-							class="min-w-0 flex-1 line-clamp-2 break-words text-xs leading-[1.125rem] text-base-800 dark:text-base-200"
-						>
-							{$i18n.t(inboxLabels[item.event_type] ?? 'Notification', {
-								name: item.actor?.name ?? $i18n.t('Unknown User'),
-								modelName: item.data.model_name ?? $i18n.t('Assistant')
-							})}
-						</span>
-						<time
-							datetime={dayjs(Number(item.created_at) / 1e6).toISOString()}
-							title={dayjs(Number(item.created_at) / 1e6)
-								.locale($i18n.language)
-								.format('LLLL')}
-							aria-label={dayjs(Number(item.created_at) / 1e6)
-								.locale($i18n.language)
-								.fromNow()}
-							class="shrink-0 text-[0.625rem] leading-[1.125rem] text-base-500 dark:text-base-400"
-						>
-							{shortTime(item.created_at)}
-						</time>
+			<!-- CUSTOM: wrapper so a read item can carry a × (remove) beside its row button -->
+			<div class="group relative">
+				<button
+					type="button"
+					class="my-0.5 flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-start font-normal hover:bg-base-100 dark:hover:bg-base-900 transition-colors duration-75 disabled:opacity-60 {item.read_at
+						? 'pe-7'
+						: ''}"
+					disabled={!!selecting}
+					on:click={() => select(item)}
+				>
+					<span class="sr-only">{$i18n.t(item.read_at ? 'Read' : 'Unread')}</span>
+					<span class="relative mt-0.5 flex size-5 shrink-0 items-center justify-center">
+						{#if item.actor}
+							<ProfileImage
+								src={`${WEBUI_API_BASE_URL}/users/${encodeURIComponent(item.actor.id)}/profile/image`}
+								className="size-5 rounded-full!"
+							/>
+						{:else}
+							<Bell className="size-3.5 text-base-500 dark:text-base-400" />
+						{/if}
+						{#if item.is_new}
+							<span
+								class="absolute -bottom-0.5 -end-0.5 size-1.5 rounded-full bg-sky-500 ring-2 ring-base-50 dark:bg-sky-400 dark:ring-base-950"
+								aria-label={$i18n.t('New')}
+							></span>
+						{/if}
+					</span>
+					<div class="min-w-0 flex-1">
+						<div class="flex items-start gap-1.5">
+							<span
+								class="min-w-0 flex-1 line-clamp-2 break-words text-xs leading-[1.125rem] text-base-800 dark:text-base-200"
+							>
+								{$i18n.t(inboxLabels[item.event_type] ?? 'Notification', {
+									name: item.actor?.name ?? $i18n.t('Unknown User'),
+									modelName: item.data.model_name ?? $i18n.t('Assistant')
+								})}
+							</span>
+							<time
+								datetime={dayjs(Number(item.created_at) / 1e6).toISOString()}
+								title={dayjs(Number(item.created_at) / 1e6)
+									.locale($i18n.language)
+									.format('LLLL')}
+								aria-label={dayjs(Number(item.created_at) / 1e6)
+									.locale($i18n.language)
+									.fromNow()}
+								class="shrink-0 text-[0.625rem] leading-[1.125rem] text-base-500 dark:text-base-400"
+							>
+								{shortTime(item.created_at)}
+							</time>
+						</div>
+						{#if item.title}
+							<div
+								class="mt-0.5 truncate text-xs leading-[1.125rem] text-base-600 dark:text-base-400"
+								title={item.title}
+							>
+								{item.title}
+							</div>
+						{/if}
+						{#if item.preview || item.data.message}
+							<!-- CUSTOM: automation results show up to 4 lines; hover shows the whole preview -->
+							<div
+								class="mt-0.5 {item.event_type === 'automation.run_completed'
+									? 'line-clamp-4'
+									: item.resource_type
+										? 'line-clamp-1'
+										: ''} whitespace-pre-wrap break-words text-xs leading-[1.125rem] text-base-500 dark:text-base-400"
+								title={item.preview || item.data.message}
+							>
+								{item.preview || item.data.message}
+							</div>
+						{/if}
 					</div>
-					{#if item.title}
-						<div
-							class="mt-0.5 truncate text-xs leading-[1.125rem] text-base-600 dark:text-base-400"
-							title={item.title}
-						>
-							{item.title}
-						</div>
-					{/if}
-					{#if item.preview || item.data.message}
-						<div
-							class="mt-0.5 {item.resource_type
-								? 'line-clamp-1'
-								: ''} whitespace-pre-wrap break-words text-xs leading-[1.125rem] text-base-500 dark:text-base-400"
-						>
-							{item.preview || item.data.message}
-						</div>
-					{/if}
-				</div>
-			</button>
+				</button>
+				{#if item.read_at}
+					<!-- CUSTOM: remove a read item from the list -->
+					<button
+						type="button"
+						class="absolute end-1 bottom-2 rounded-md p-1 text-base-400 opacity-60 transition hover:bg-base-200 hover:text-base-700 hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-30 dark:text-base-500 dark:hover:bg-base-800 dark:hover:text-base-200"
+						aria-label={$i18n.t('Remove from list')}
+						title={$i18n.t('Remove from list')}
+						disabled={removing === item.id}
+						on:click|stopPropagation={() => remove(item)}
+					>
+						<XMark className="size-3" strokeWidth="2" />
+					</button>
+				{/if}
+			</div>
 		{/each}
 		{#if loading && !loaded}<div
 				class="flex flex-1 items-center justify-center px-4 py-6 text-base-500 dark:text-base-400"

@@ -6,7 +6,7 @@ import time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update  # CUSTOM: delete (remove Inbox item)
 from sqlalchemy.ext.asyncio import AsyncSession
 from open_webui.internal.db import get_async_session
 from open_webui.models.notifications import Notification, emit_changes
@@ -143,6 +143,22 @@ async def read_inbox_item(id: str, user=Depends(get_verified_user), db: AsyncSes
     await db.commit()
     await emit_changes({user.id})
     return response
+
+
+@router.delete('/inbox/{id}')
+async def remove_inbox_item(id: str, user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+    """CUSTOM: removes one of the user's own Inbox items from their list (the × on a read item)."""
+    await _check_notifications_enabled()
+    result = await db.execute(
+        delete(Notification)
+        .where(Notification.user_id == user.id, Notification.id == id)
+        .returning(Notification.id)
+    )
+    if not result.scalars().first():
+        raise HTTPException(404, 'Notification not found')
+    await db.commit()
+    await emit_changes({user.id})
+    return {'status': True}
 
 
 class NotificationTargetForm(BaseModel):

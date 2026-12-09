@@ -71,6 +71,7 @@
 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
 	import LinkIcon from '$lib/components/icons/Link.svelte';
 	import WebhookDropdown from '$lib/components/automations/WebhookDropdown.svelte';
+	import Bell from '$lib/components/icons/Bell.svelte'; // CUSTOM: "Notify me"
 	import InputVariablesModal from '$lib/components/chat/MessageInput/InputVariablesModal.svelte';
 	import AccessControlModal from '$lib/components/workspace/common/AccessControlModal.svelte';
 
@@ -134,6 +135,7 @@
 	let savedRrule = '';
 	let webhookEnabled = false;
 	let webhookAllowGet = false;
+	let notify = false; // CUSTOM: "Notify me"
 	$: allowWebhook = !!$config?.features?.enable_automation_webhooks;
 	$: hookUrl = getAutomationHookUrl(automation);
 	let saving = false;
@@ -152,6 +154,7 @@
 		machineCwd = automationMachineOf(source.data)?.cwd ?? '';
 		webhookEnabled = !!source.data.webhook;
 		webhookAllowGet = !!source.data.webhook?.allow_get;
+		notify = !!source.data.notify; // CUSTOM
 		await tick();
 		scheduleDropdown?.parseRrule(source.data.rrule);
 		savedRrule = scheduleDropdown?.buildRrule?.() ?? source.data.rrule;
@@ -174,7 +177,8 @@
 			machineCwd.trim() !== (automationMachineOf(automation.data)?.cwd ?? '') ||
 			rruleNow(scheduleTick) !== savedRrule ||
 			webhookEnabled !== !!automation.data.webhook ||
-			(webhookEnabled && webhookAllowGet !== !!automation.data.webhook?.allow_get));
+			(webhookEnabled && webhookAllowGet !== !!automation.data.webhook?.allow_get) ||
+			notify !== !!automation.data.notify); // CUSTOM
 
 	// Agent models depend on the chosen machine, as in the automation modal.
 	let modelRequest = 0;
@@ -222,6 +226,7 @@
 					// An untouched schedule keeps its stored start date.
 					rrule: rrule === savedRrule ? automation.data.rrule : rrule,
 					webhook: webhookEnabled ? { allow_get: webhookAllowGet } : null,
+					notify, // CUSTOM
 					machine: machineServerId
 						? { server_id: machineServerId, cwd: machineCwd.trim() || undefined }
 						: undefined,
@@ -694,6 +699,17 @@
 						</div>
 					</div>
 				{/if}
+
+				<!-- CUSTOM: "Notify me" — each successful run adds the result to the owner's Inbox (bell) -->
+				<div class={rowClass}>
+					<span class={labelClass}><Bell className="size-3 shrink-0" />{$i18n.t('Notify me')}</span>
+					<span
+						class="min-w-0 truncate {valueClass}"
+						title={$i18n.t('Each successful run adds its result to your notifications')}
+						>{notify ? $i18n.t('In notifications') : $i18n.t('Off')}</span
+					>
+					<Switch bind:state={notify} disabled={!canEdit} ariaLabel={$i18n.t('Notify me')} />
+				</div>
 
 				<div class={rowClass}>
 					<span class={labelClass}><Sparkles className="size-3 shrink-0" />{$i18n.t('Model')}</span>

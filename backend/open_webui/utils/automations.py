@@ -20,6 +20,7 @@ import copy
 import logging
 import os
 import random
+import re  # CUSTOM: "Notify me" result preview
 import time
 from datetime import timedelta
 from typing import Optional
@@ -377,7 +378,19 @@ async def _execute_channel_automation(
         room=f'user:{automation.user_id}',
     )
 
-    await _record_run(request, automation.id, 'success', chat_id=f'channel:{channel.id}')
+    # CUSTOM: result preview for "Notify me" (the reply is saved on the channel message)
+    posted = await Messages.get_message_by_id(assistant_message.id, include_thread_replies=False)
+    await _record_run(
+        request,
+        automation.id,
+        'success',
+        chat_id=f'channel:{channel.id}',
+        result={
+            'message': _result_preview(getattr(posted, 'content', '')),
+            'channel_id': channel.id,
+            'message_id': assistant_message.id,
+        },
+    )
     await publish_event(
         request,
         EVENTS.AUTOMATION_RUN_COMPLETED,
@@ -579,7 +592,9 @@ async def _execute_automation(app, automation: AutomationModel, variables: Optio
             room=f'user:{automation.user_id}',
         )
 
-        await _record_run(request, automation.id, 'success', chat_id=chat.id)
+        await _record_run(
+            request, automation.id, 'success', chat_id=chat.id, result={'message': _result_preview(reply.get('content'))}
+        )  # CUSTOM: result preview for "Notify me"
         await publish_event(
             request,
             EVENTS.AUTOMATION_RUN_COMPLETED,
@@ -817,9 +832,43 @@ async def _record_run(
     chat_id: str = None,
     error: str = None,
     actor=None,
+    result: dict = None,  # CUSTOM: "Notify me" result preview
 ):
     """Insert a run record into automation_run."""
     async with get_async_db() as db:
         await AutomationRuns.insert(
-            automation_id, status, chat_id=chat_id, error=error, request=request, event_actor=actor, db=db
+            automation_id,
+            status,
+            chat_id=chat_id,
+            error=error,
+            request=request,
+            event_actor=actor,
+            result=result,
+            db=db,
         )
+
+
+# CUSTOM: "Notify me" — the reply as short plain text for the Inbox, one line per paragraph or bullet.
+_DETAILS_RE = re.compile(r'<details\b[^>]*>.*?</details>', re.DOTALL | re.IGNORECASE)
+_BULLET_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+')
+# Links keep their text; emphasis/code marks vanish; headings, quotes and table pipes become spaces.
+_MARKDOWN_RE = re.compile(r'(!?\[([^\]]*)\]\([^)]*\)|```[^\n]*|[*_`~]+|[#>|]+)')
+
+
+def _result_preview(text, limit: int = 300) -> str:
+    text = _DETAILS_RE.sub(' ', str(text or ''))  # thinking / tool-call blocks
+    text = re.sub(r'<[^>]+>', ' ', text)
+    lines = []
+    for raw in text.splitlines():
+        bullet = bool(_BULLET_RE.match(raw))
+        line = _MARKDOWN_RE.sub(
+            lambda m: m.group(2) if m.group(2) is not None else ('' if m.group(0)[0] in '*_`~' else ' '),
+            _BULLET_RE.sub('', raw),
+        )
+        line = re.sub(r'\s+', ' ', line).strip(' -')
+        if line:
+            lines.append(f'• {line}' if bullet else line)
+    text = '\n'.join(lines)
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + '…'
+    return text or 'The run finished.'

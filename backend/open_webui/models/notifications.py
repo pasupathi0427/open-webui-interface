@@ -63,6 +63,14 @@ class SystemData(NotificationData):
     message: str = Field(min_length=1, max_length=2000)
 
 
+# CUSTOM: "Notify me" automations — a short preview of the result and where the full reply is.
+class AutomationResultData(NotificationData):
+    message: str = Field(min_length=1, max_length=300)
+    chat_id: str | None = None
+    channel_id: str | None = None
+    message_id: str | None = None
+
+
 DATA_TYPES = {
     'comment.created': NotificationData,
     'comment.replied': NotificationData,
@@ -72,6 +80,7 @@ DATA_TYPES = {
     'channel.replied': NotificationData,
     'calendar.alert': ReminderData,
     'automation.run_failed': NotificationData,
+    'automation.run_completed': AutomationResultData,  # CUSTOM
     'system.announcement': SystemData,
 }
 

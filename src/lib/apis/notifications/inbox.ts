@@ -19,6 +19,9 @@ export type InboxItem = {
 		start_at?: number;
 		target_type?: string;
 		target_id?: string;
+		// CUSTOM: "Notify me" automation result — where the full reply is
+		chat_id?: string;
+		channel_id?: string;
 	};
 	created_at: string;
 	seen_at: string | null;
@@ -33,6 +36,10 @@ export type InboxPage = {
 	acknowledged_count?: number;
 	acknowledged_at?: string;
 };
+
+// CUSTOM: remove one of the user's own items from the list (the × on a read item)
+export const removeInboxItem = (id: string) =>
+	inboxRequest<{ status: boolean }>(`/${encodeURIComponent(id)}`, 'DELETE');
 
 export async function inboxRequest<T>(path: string, method = 'GET'): Promise<T> {
 	const response = await fetch(`${WEBUI_API_BASE_URL}/notifications/inbox${path}`, {
@@ -53,6 +60,7 @@ export async function inboxRequest<T>(path: string, method = 'GET'): Promise<T> 
 // t('{{modelName}} mentioned you')
 // t('Upcoming event')
 // t('Automation failed')
+// t('Automation finished')
 // t('Announcement')
 export const inboxLabels: Record<string, string> = {
 	'comment.created': '{{name}} commented',
@@ -63,5 +71,6 @@ export const inboxLabels: Record<string, string> = {
 	'channel.replied': '{{name}} replied',
 	'calendar.alert': 'Upcoming event',
 	'automation.run_failed': 'Automation failed',
+	'automation.run_completed': 'Automation finished', // CUSTOM: "Notify me" automations
 	'system.announcement': 'Announcement'
 };

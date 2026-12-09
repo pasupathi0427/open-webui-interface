@@ -71,7 +71,17 @@
 				thread: current.data.parent_id ?? current.object_id!
 			});
 			await goto(`/channels/${encodeURIComponent(current.resource_id!)}?${query}`, { state });
-		} else if (current.resource_type === 'automation')
+		} else if (current.event_type === 'automation.run_completed' && current.data.chat_id)
+			// CUSTOM: "Notify me" result opens the chat with the full reply
+			await goto(`/c/${encodeURIComponent(current.data.chat_id)}`, { state });
+		else if (current.event_type === 'automation.run_completed' && current.data.channel_id)
+			await goto(
+				`/channels/${encodeURIComponent(current.data.channel_id)}?${new URLSearchParams({
+					message: current.data.message_id ?? ''
+				})}`,
+				{ state }
+			);
+		else if (current.resource_type === 'automation')
 			await goto(
 				`/automations/${encodeURIComponent(current.resource_id!)}?run=${encodeURIComponent(current.object_id!)}`,
 				{ state }

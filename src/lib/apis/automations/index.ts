@@ -43,6 +43,7 @@ export type AutomationData = {
 	terminal?: AutomationMachineConfig; // former name of machine, on automations saved before the rename
 	target?: AutomationTarget | null;
 	webhook?: AutomationWebhook | null;
+	notify?: boolean; // CUSTOM: "Notify me" — successful runs go to the owner's Inbox
 };
 
 // Filled by the server, not the Run form.
