@@ -5,6 +5,14 @@ from open_webui.utils.json_codec import JSONCodec
 
 ASK_USER_NAME = 'ask_user'
 
+# CUSTOM: what the model is told when the user closes the questions (or they time out). A bare
+# "rejected"/"cancelled" made models ask the same questions again.
+ASK_USER_CLOSED_NOTE = (
+    'The user closed these questions without answering. Do not call ask_user again for them. '
+    'Continue with what you already know, state any assumptions you make, and ask briefly in '
+    'plain text only if something essential is still missing.'
+)
+
 
 def get_ask_user_tool_calls(tool_calls: list[dict]) -> tuple[list[dict], str | None]:
     ask_user_calls = [

@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from open_webui.utils.ask_user import ASK_USER_CLOSED_NOTE  # CUSTOM
 from open_webui.utils.machines import machine_id_of
 from open_webui.constants import ERROR_MESSAGES
 from open_webui.models.chats import Chats
@@ -150,12 +151,15 @@ async def resolve_tool_call_output(
             function_call['approved'] = True
         elif form_data.action == 'reject':
             function_call['status'] = 'rejected'
+            # CUSTOM: closing an ask_user dialog is a choice, not an error; a generic "rejected" error
+            # made models ask the same questions again.
+            reject_text = ASK_USER_CLOSED_NOTE if tool_name == 'ask_user' else 'Error: tool call rejected by user.'
             output.append(
                 {
                     'type': 'function_call_output',
                     'id': f'fco_{form_data.call_id}',
                     'call_id': form_data.call_id,
-                    'output': [{'type': 'input_text', 'text': 'Error: tool call rejected by user.'}],
+                    'output': [{'type': 'input_text', 'text': reject_text}],
                     'status': 'rejected',
                 }
             )
@@ -170,7 +174,7 @@ async def resolve_tool_call_output(
                 )
             function_call['status'] = 'completed'
             answer_payload = (
-                {'status': 'cancelled', 'answers': {}, 'timed_out': True}
+                {'status': 'cancelled', 'answers': {}, 'timed_out': True, 'note': ASK_USER_CLOSED_NOTE}  # CUSTOM
                 if form_data.timed_out
                 else {'status': 'answered', 'answers': form_data.answers or {}}
             )

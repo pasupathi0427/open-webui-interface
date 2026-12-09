@@ -152,6 +152,7 @@
 		questions: any[];
 		allowOther: boolean;
 		timeoutMs: number | null;
+		modelId?: string; // CUSTOM: the asking model, for the ask dialog header
 		onConfirm: (value: any) => void;
 		onCancel: () => void;
 	};
@@ -216,6 +217,13 @@
 		onConfirm: (_value: any) => {},
 		onCancel: () => {}
 	};
+
+	// CUSTOM: the asking model's name for the ask dialog header
+	$: askUserModelName = (() => {
+		const id =
+			askUser?.modelId ?? history?.messages?.[history?.currentId]?.model ?? selectedModels?.[0];
+		return ($models ?? []).find((model) => model.id === id)?.name ?? id ?? '';
+	})();
 
 	$: isActive =
 		!askUser?.show &&
@@ -2173,6 +2181,7 @@
 										questions={askUser.questions}
 										allowOther={askUser.allowOther}
 										timeoutMs={askUser.timeoutMs}
+										modelName={askUserModelName}
 										on:confirm={(e) => {
 											activeAskUser.onConfirm(e.detail);
 										}}
@@ -2239,16 +2248,17 @@
 							</div>
 						{/if}
 
+						<!-- CUSTOM: the composer is locked (inert, faded) while an ask_user question is open -->
 						<div
 							id={inputId === 'chat-input' ? 'message-input-container' : `${inputId}-wrapper`}
 							data-composer-id={inputId}
-							inert={disabled && !isActive}
+							inert={(disabled && !isActive) || askUser?.show}
 							class="flex-1 flex flex-col relative w-full shadow-[0_6px_24px_-4px_rgba(0,0,0,0.1)] rounded-3xl border {$temporary
 								? 'border-dashed border-base-300/70 dark:border-base-700/70'
 								: ' border-base-200/60 dark:border-base-800/40'} {($settings?.highContrastMode ??
 							false)
 								? 'focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-blue-500 [&_.ProseMirror:focus-visible]:outline-none!'
-								: ''} {disabled && !isActive
+								: ''} {(disabled && !isActive) || askUser?.show
 								? 'opacity-60'
 								: ''} transition px-0.5 bg-base-0/80 dark:bg-[color-mix(in_oklab,var(--color-base-850)_55%,var(--color-base-900))]/90 backdrop-blur-md dark:text-base-100"
 							dir={$settings?.chatDirection ?? 'auto'}
@@ -2437,7 +2447,11 @@
 															navigator.maxTouchPoints > 0 ||
 															navigator.msMaxTouchPoints > 0
 														)}
-													placeholder={placeholder ? placeholder : $i18n.t('Send a Message')}
+													placeholder={askUser?.show
+														? $i18n.t('Answer or close the question above to continue')
+														: placeholder
+															? placeholder
+															: $i18n.t('Send a Message')}
 													largeTextAsFile={($settings?.largeTextAsFile ?? false) && !shiftKey}
 													autocomplete={$config?.features?.enable_autocomplete_generation &&
 														($settings?.promptAutocomplete ?? false)}

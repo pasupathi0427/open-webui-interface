@@ -896,6 +896,7 @@
 					: [],
 				allowOther: pendingAskUser.args?.allow_other !== false,
 				timeoutMs: null,
+				modelId: pendingAskUser.message?.model, // CUSTOM: ask dialog header
 				onConfirm: (value) => {
 					void answerPendingAskUser(
 						pendingAskUser.message.id,
@@ -4806,6 +4807,11 @@
 		}
 		if (processing === 'uploading') return { status: 'deferred' };
 		if ($models === null) return { status: 'deferred' };
+		// CUSTOM: no new message while an ask_user question waits; queued messages wait too.
+		if ((savedAskUserPrompt ?? socketAskUserPrompt)?.show) {
+			toast.info($i18n.t('Answer or close the question first.'));
+			return { status: 'deferred' };
+		}
 		emitTyping(false);
 		if (bridgeRequest && (selectedModelIds.length !== 1 || !bridgeRequest.modelId))
 			return { status: 'rejected' };

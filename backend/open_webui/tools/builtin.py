@@ -631,6 +631,8 @@ async def generate_video(
 # User input tools
 
 
+# CUSTOM: the docstring tells the model what an option label is (models used "Recommended" /
+# "Alternative" as labels) and the cancelled result carries ASK_USER_CLOSED_NOTE.
 async def ask_user(
     questions: list[dict],
     allow_other: bool = True,
@@ -642,7 +644,9 @@ async def ask_user(
     Use this when the next step depends on user intent, preference, or a tradeoff that cannot be inferred safely.
 
     :param questions: 1-3 question objects, each with id, header, question, and 2-3 options. Each option needs label and description.
-        List the option you recommend first; the UI labels the first option Recommended.
+        The label is the answer itself in a few words (e.g. "Next weekend", "Rs 10,000-25,000 per person"); the description is one short line of detail.
+        Never use generic labels such as "Recommended", "Alternative" or "Option 1".
+        List the option you recommend first; the UI already marks the first option as Recommended.
     :param allow_other: Whether users may enter a free-form answer instead of choosing one of the options
     :param timeout_ms: How long the browser should keep the prompt open before cancelling it
     :return: JSON with status and answers keyed by question id
@@ -729,7 +733,12 @@ async def ask_user(
         if output.get('error'):
             return JSONCodec.dumps({'status': 'error', 'error': output.get('error')}, ensure_ascii=False)
         if output.get('status') == 'cancelled':
-            return JSONCodec.dumps({'status': 'cancelled', 'answers': {}}, ensure_ascii=False)
+            # CUSTOM: tell the model not to ask again (it otherwise repeats the same questions).
+            from open_webui.utils.ask_user import ASK_USER_CLOSED_NOTE
+
+            return JSONCodec.dumps(
+                {'status': 'cancelled', 'answers': {}, 'note': ASK_USER_CLOSED_NOTE}, ensure_ascii=False
+            )
 
         return JSONCodec.dumps(
             {

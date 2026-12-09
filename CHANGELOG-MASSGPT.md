@@ -92,6 +92,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/automations/AutomationEditor.svelte — `notify` field (reset/dirty/save) + "Notify me" row with Switch, Bell import
 - src/lib/components/AutomationModal.svelte — `notify` field (edit/clone/new/save) + toolbar "Notify me" toggle, Bell import
 - src/lib/i18n/locales/en-US/translation.json (also) — Notify me / remove-from-list keys
+- src/lib/components/chat/AskUserCard.svelte — rebuilt as the "Island" ask dialog (same props/events; new `modelName` prop); the dialog is moved to <body> and laid over the chat pane (`[data-chat]`)
+- src/lib/components/chat/MessageInput.svelte (also) — `AskUserPrompt.modelId`; `askUserModelName`; composer `inert` + faded while `askUser.show`; placeholder "Answer or close the question above to continue"
+- src/lib/components/chat/Chat.svelte (also) — `savedAskUserPrompt.modelId`; `submitHandler` returns `deferred` (with a toast) while an ask_user question is open
+- src/lib/i18n/locales/en-US/translation.json (also) — ask dialog keys
+- backend/open_webui/utils/ask_user.py — `ASK_USER_CLOSED_NOTE`
+- backend/open_webui/utils/tool_approval.py — import; ask_user reject output = `ASK_USER_CLOSED_NOTE` (other tools keep "Error: tool call rejected by user."); timed-out payload gains `note`
+- backend/open_webui/tools/builtin.py — `ask_user`: cancelled payload gains `note`; docstring says what an option label is (no generic "Recommended"/"Alternative" labels)
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -766,3 +773,14 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Inbox: every READ item (any kind: comments, mentions, automation failed/finished, calendar, announcements) shows a × ("Remove from list") that deletes that item for the user (`DELETE /api/v1/notifications/inbox/{id}`, own items only, 404 otherwise); other open tabs refresh via the existing socket event.
 - Files: see the touchpoints above; new test `backend/scripts/tests/test_automation_notify.py` (notify on/off, owner only, channel link, failed run unchanged, remove own item only, preview text) — 6 passed.
 - svelte-check: no new errors except 3 of the pre-existing untyped-`i18n` kind in AutomationModal.svelte (one per new translated string).
+
+## [2026-12-09] ask_user — "Island" ask dialog; chat input blocked until answered or closed
+
+- Why (owner): redesign the ask_user card to the "Island" design (claude.ai artifact) and stop users from sending a new message while a question waits.
+- Island dialog: centred over the dimmed, blurred chat pane (messages + composer; the sidebar stays usable), max 540px wide (phone: screen minus 32px), scrolls when tall. Header: model colour square + name, dot progress (current = wide accent pill, answered = light accent, pending = grey; hover/focus shows the answer, click jumps), × close. Body: optional header, question (18px), answers as pills with 1-9 key hints (hidden on touch) when all are short with no description, otherwise as a list of full-width rows (label over description); "Recommended" tag on the first option; no focus ring on the dialog itself; free-text textarea when a question has no options. Footer: "or type your own", ‹ Back, Skip, Next/Submit pill, red hint line.
+- Behaviour: a pick auto-advances after 250 ms (not on the last question); Next needs an answer (hint otherwise); Skip moves on / submits; Submit needs at least one answer and sends only the answered questions. Keys: 1-9 pick, Enter next/submit, ← back, Esc close. Timeout still cancels. Only the dots animate; reduced motion respected.
+- Colours use the theme tokens (accent, lines, ink, surface, shadows), so every theme and dark mode fit.
+- Input blocking, three layers: composer inert + faded with the placeholder "Answer or close the question above to continue"; `submitHandler` refuses new messages (also keyboard shortcuts and embed cards posting prompts); the scrim covers the pane. Unblocks on submit, close/Esc or timeout.
+- Same confirm/cancel payloads (skipped questions are left out of `answers`).
+- Fix: closing the questions told the model "Error: tool call rejected by user.", so models (e.g. gpt-oss) asked the same questions again. Closing (or a timeout) now tells the model the user chose not to answer, not to call ask_user again for them, to continue with stated assumptions and to ask briefly in plain text only if essential. Other tools' rejections are unchanged.
+- Option labels: the tool's instructions now say the label is the answer itself and never a generic word (gpt-oss used "Recommended"/"Alternative" as labels with the real answer in the description). As a safety net the dialog shows the description as the answer when the label is only a generic word; the answer sent back is unchanged.
