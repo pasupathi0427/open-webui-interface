@@ -2,7 +2,8 @@
 	import { getContext } from 'svelte';
 	import { Popover } from 'bits-ui';
 	import type { ChatParticipant } from '$lib/apis/folders';
-	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
+	import { WEBUI_API_BASE_URL } from '$lib/constants';
+	import { brandLogoCircle } from '$lib/stores'; // CUSTOM
 	import ProfilePreview from '$lib/components/channel/Messages/Message/ProfilePreview.svelte';
 
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
@@ -41,8 +42,9 @@
 		class="{className} rounded-full shrink-0 object-cover"
 		onerror={(event) => {
 			const image = event.currentTarget as HTMLImageElement;
-			if (!image.src.endsWith('/static/favicon.png')) {
-				image.src = `${WEBUI_BASE_URL}/static/favicon.png`;
+			// CUSTOM: Karix circle logo (follows the theme) instead of the OI favicon
+			if (!image.src.endsWith($brandLogoCircle)) {
+				image.src = $brandLogoCircle;
 			}
 		}}
 	/>

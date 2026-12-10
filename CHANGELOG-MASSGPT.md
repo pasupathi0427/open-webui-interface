@@ -99,6 +99,12 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/ask_user.py — `ASK_USER_CLOSED_NOTE`
 - backend/open_webui/utils/tool_approval.py — import; ask_user reject output = `ASK_USER_CLOSED_NOTE` (other tools keep "Error: tool call rejected by user."); timed-out payload gains `note`
 - backend/open_webui/tools/builtin.py — `ask_user`: cancelled payload gains `note`; docstring says what an option label is (no generic "Recommended"/"Alternative" labels)
+- backend/open_webui/constants.py — `SERVER_CONNECTION_ERROR` = 'One UI: Server Connection Error'
+- backend/open_webui/routers/openai.py — 3 literal 'Open WebUI: Server Connection Error' → 'One UI: …' (lines ~632, ~898, ~2117)
+- backend/open_webui/routers/audio/__init__.py — 5 literal 'Open WebUI: Server Connection Error' → 'One UI: …'
+- src/lib/components/admin/Users/UserList.svelte — over-50-users sponsorship card block removed (`CUSTOM` comment in its place)
+- src/lib/components/layout/Overlay/AccountPending.svelte, src/routes/+error.svelte, src/routes/error/+page.svelte — corner OI `favicon.png` `<img>` → `<BrandWordmark className="h-6">`; `WEBUI_BASE_URL` import dropped (no other use)
+- src/lib/components/common/ChatParticipants.svelte — avatar `onerror` fallback `favicon.png` → `$brandLogoCircle`; `brandLogoCircle` import, `WEBUI_BASE_URL` import dropped
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -784,3 +790,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Same confirm/cancel payloads (skipped questions are left out of `answers`).
 - Fix: closing the questions told the model "Error: tool call rejected by user.", so models (e.g. gpt-oss) asked the same questions again. Closing (or a timeout) now tells the model the user chose not to answer, not to call ask_user again for them, to continue with stated assumptions and to ask briefly in plain text only if essential. Other tools' rejections are unchanged.
 - Option labels: the tool's instructions now say the label is the answer itself and never a generic word (gpt-oss used "Recommended"/"Alternative" as labels with the real answer in the description). As a safety net the dialog shows the description as the answer when the label is only a generic word; the answer sent back is unchanged.
+
+## [2026-12-10] "One UI" in the server connection error; no sponsorship card in the Users list
+
+- Why (owner): errors read "Open WebUI: Server Connection Error"; the product is One UI. The admin Users list showed an Open WebUI sponsorship / enterprise card above 50 accounts.
+- Licence: both are Open WebUI branding (LICENSE clause 4). Allowed under clause 4(i): prod had 30 accounts, 30 active in the last 30 days (checked 2026-12-10). Re-check before the active users in any 30 days pass 50; above that, branding changes need written permission or an enterprise licence.
+- All 9 "Open WebUI: Server Connection Error" messages (OpenAI-compatible connections, audio/TTS/STT) now say "One UI: Server Connection Error".
+- The "Running Open WebUI for a team?" card (shown above 50 accounts without a licence) is removed from Admin > Users. Its translation keys stay unused, so upstream locale merges stay clean.
+- The Account Activation Pending overlay, the server connection error page (`/error`) and the generic error page showed the OI logo in the top-left corner; they now show the Karix wordmark, as on the sign-in page (light/dark follows the theme).
+- Chat participant avatars that fail to load fall back to the Karix circle logo instead of the OI favicon.
+- Checks: backend files compile; svelte-check reports no new errors (UserList.svelte: 38 pre-existing before, 37 after; no errors in the three logo files).

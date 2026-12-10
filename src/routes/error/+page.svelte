@@ -4,7 +4,7 @@
 	import type { i18n as I18n } from 'i18next';
 	import { goto } from '$app/navigation';
 	import { WEBUI_NAME, config } from '$lib/stores';
-	import { WEBUI_BASE_URL } from '$lib/constants';
+	import BrandWordmark from '$lib/components/icons/BrandWordmark.svelte'; // CUSTOM
 
 	const i18n = getContext<Readable<I18n>>('i18n');
 
@@ -63,12 +63,8 @@
 		</main>
 
 		<div class="fixed top-0 left-0 m-10 z-50">
-			<img
-				crossorigin="anonymous"
-				src="{WEBUI_BASE_URL}/static/favicon.png"
-				class="w-6 rounded-full"
-				alt="{$WEBUI_NAME} logo"
-			/>
+			<!-- CUSTOM: Karix wordmark (light/dark via .dark) instead of the OI favicon -->
+			<BrandWordmark className="h-6" label="{$WEBUI_NAME} logo" />
 		</div>
 	</div>
 {/if}
