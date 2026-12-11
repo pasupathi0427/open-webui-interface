@@ -105,6 +105,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/admin/Users/UserList.svelte — over-50-users sponsorship card block removed (`CUSTOM` comment in its place)
 - src/lib/components/layout/Overlay/AccountPending.svelte, src/routes/+error.svelte, src/routes/error/+page.svelte — corner OI `favicon.png` `<img>` → `<BrandWordmark className="h-6">`; `WEBUI_BASE_URL` import dropped (no other use)
 - src/lib/components/common/ChatParticipants.svelte — avatar `onerror` fallback `favicon.png` → `$brandLogoCircle`; `brandLogoCircle` import, `WEBUI_BASE_URL` import dropped
+- src/lib/components/chat/Chat.svelte — `embed as _embed` store import; `openEmbedPreview()` helper; `isPreview` flag lets a `preview:open` message from our own embed iframes past the same-origin filter; `preview:open` branch after the source-chat check
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -800,3 +801,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - The Account Activation Pending overlay, the server connection error page (`/error`) and the generic error page showed the OI logo in the top-left corner; they now show the Karix wordmark, as on the sign-in page (light/dark follows the theme).
 - Chat participant avatars that fail to load fall back to the Karix circle logo instead of the OI favicon.
 - Checks: backend files compile; svelte-check reports no new errors (UserList.svelte: 38 pre-existing before, 37 after; no errors in the three logo files).
+
+## [2026-12-11] Embed cards can open a file in the Preview panel
+
+- Why (owner): the onboarding tool's new "Review documents" card (verification success) should open each document at full size on the right, like a cited file.
+- src/lib/components/chat/Chat.svelte: an embed iframe can post `{type: 'preview:open', fileId, title}` or `{type: 'preview:open', url, title}`. A One UI file id (UUID) opens like a cited file (image, PDF and Word viewers); an http(s) URL opens as an embedded page. Accepted only from our own embed iframes (`isEmbedWindow`) or same-origin, and only from the chat the card belongs to. The card's frame stays sandboxed (no `allow-same-origin`); the files API still checks the user's access to the file.
+- Tool side (owui-workspace, not in git): onboarding tool v0.18.0 builds the card; valves `REVIEW_FILE_MODE` = `copy` (server copies the http MinIO files into One UI) or `direct` (browser uses https/S3 URLs as given).
+- Checks: svelte-check reports no errors in Chat.svelte; the card was tested in a sandboxed frame (click posts the message) and against a local fake n8n/MinIO in both modes.

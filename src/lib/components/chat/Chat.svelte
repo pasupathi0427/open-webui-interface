@@ -44,6 +44,7 @@
 		socket,
 		audioQueue as _audioQueue,
 		showTabs as _showTabs,
+		embed as _embed, // CUSTOM: embed cards open files in the Preview panel
 		chatTabRequest,
 		openEmbeddedChatIds,
 		voiceCall as _voiceCall,
@@ -2202,6 +2203,23 @@
 		}
 	};
 
+	// CUSTOM: a card's file opens like a cited file; a link opens as an embedded page.
+	// Only a file id or an http(s) URL is accepted; the files API still checks access.
+	const openEmbedPreview = (data: Record<string, unknown>) => {
+		const title = String(data?.title ?? '').slice(0, 200) || 'Preview';
+		const fileId = String(data?.fileId ?? '');
+		const url = String(data?.url ?? '');
+		if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fileId)) {
+			_embed.set({ file: { id: fileId, passages: [] }, title, chatId: $chatId });
+		} else if (/^https?:\/\//i.test(url)) {
+			_embed.set({ url, title, chatId: $chatId });
+		} else {
+			return;
+		}
+		_showTabs.set(true);
+		_showEmbeds.set(true);
+	};
+
 	const onMessageHandler = async (event: {
 		origin: string;
 		source: unknown;
@@ -2217,8 +2235,11 @@
 		const isTrusted =
 			isSameOrigin || isOwnEmbed || ($settings?.iframeSandboxAllowSameOrigin ?? false);
 
+		// CUSTOM: our own embed cards may open a file or link in the Preview panel
+		const isPreview = type === 'preview:open' && (isSameOrigin || isOwnEmbed);
+
 		// Non-prompt message types are always restricted to same-origin only.
-		if (!isSameOrigin && !promptTypes.includes(type)) {
+		if (!isSameOrigin && !promptTypes.includes(type) && !isPreview) {
 			return;
 		}
 
@@ -2232,6 +2253,12 @@
 		);
 		const sourceChat = iframe?.closest('[data-chat]')?.getAttribute('data-chat') ?? 'main';
 		if (sourceChat !== (embedded ? instanceId : 'main')) {
+			return;
+		}
+
+		// CUSTOM: open a One UI file (by id) or an http(s) link in the Preview panel
+		if (type === 'preview:open') {
+			if (isPreview) openEmbedPreview(event.data as Record<string, unknown>);
 			return;
 		}
 
