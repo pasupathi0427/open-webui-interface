@@ -106,6 +106,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/layout/Overlay/AccountPending.svelte, src/routes/+error.svelte, src/routes/error/+page.svelte — corner OI `favicon.png` `<img>` → `<BrandWordmark className="h-6">`; `WEBUI_BASE_URL` import dropped (no other use)
 - src/lib/components/common/ChatParticipants.svelte — avatar `onerror` fallback `favicon.png` → `$brandLogoCircle`; `brandLogoCircle` import, `WEBUI_BASE_URL` import dropped
 - src/lib/components/chat/Chat.svelte — `embed as _embed` store import; `openEmbedPreview()` helper; `isPreview` flag lets a `preview:open` message from our own embed iframes past the same-origin filter; `preview:open` branch after the source-chat check
+- src/lib/components/chat/Messages/Markdown/MarkdownTokens.svelte — table: last header cell `pr-14!`; Copy / Export-to-CSV button group gets `rounded-lg` and a translucent background (`CUSTOM` comment)
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -808,3 +809,9 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/chat/Chat.svelte: an embed iframe can post `{type: 'preview:open', fileId, title}` or `{type: 'preview:open', url, title}`. A One UI file id (UUID) opens like a cited file (image, PDF and Word viewers); an http(s) URL opens as an embedded page. Accepted only from our own embed iframes (`isEmbedWindow`) or same-origin, and only from the chat the card belongs to. The card's frame stays sandboxed (no `allow-same-origin`); the files API still checks the user's access to the file.
 - Tool side (owui-workspace, not in git): onboarding tool v0.18.0 builds the card; valves `REVIEW_FILE_MODE` = `copy` (server copies the http MinIO files into One UI) or `direct` (browser uses https/S3 URLs as given).
 - Checks: svelte-check reports no errors in Chat.svelte; the card was tested in a sandboxed frame (click posts the message) and against a local fake n8n/MinIO in both modes.
+
+## [2026-12-12] Fix — table Copy / Export buttons covered the last column heading
+
+- Why (owner): Jira assistant answers are now tables, and on hover the Copy and Export-to-CSV buttons sat on top of the last heading (e.g. "UPDATED").
+- src/lib/components/chat/Messages/Markdown/MarkdownTokens.svelte: the last header cell gets extra right padding (`pr-14!`) so the buttons sit in empty space; the button group gets a rounded translucent background so headings scrolled under it on wide tables don't show through. Applies to every Markdown table in chat.
+- Checks: Prettier clean. Not checked in a browser by Claude (extension offline); the owner asked to release after the local dev server picked it up.

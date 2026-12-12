@@ -259,7 +259,10 @@
 							{#each token.header as header, headerIdx}
 								<th
 									scope="col"
-									class="px-2.5! py-2! cursor-pointer border-b border-base-100! dark:border-base-800!"
+									class="px-2.5! py-2! cursor-pointer border-b border-base-100! dark:border-base-800! {headerIdx ===
+									token.header.length - 1
+										? 'pr-14!'
+										: ''}"
 									style={token.align[headerIdx] ? `text-align: ${token.align[headerIdx]}` : ''}
 								>
 									<div class="gap-1.5 text-start">
@@ -306,7 +309,11 @@
 				</table>
 			</div>
 
-			<div class=" absolute top-1 right-1.5 z-20 hover-reveal flex gap-0.5">
+			<!-- CUSTOM: the last header cell leaves room for these buttons (pr-14); the
+				 background covers headers that scroll under them on wide tables. -->
+			<div
+				class=" absolute top-1 right-1.5 z-20 hover-reveal flex gap-0.5 rounded-lg bg-base-0/90 dark:bg-base-900/90 backdrop-blur-sm"
+			>
 				<Tooltip content={$i18n.t('Copy')}>
 					<button
 						aria-label={$i18n.t('Copy')}
