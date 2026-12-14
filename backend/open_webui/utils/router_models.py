@@ -61,6 +61,21 @@ def get_pattern_messages(messages: list[dict], latest_message_only: bool) -> lis
     return [latest_user] if latest_user else []
 
 
+# CUSTOM: the chat screen picks default tools and toggle filters from the model the user selected, which
+# for a router is the router itself (it has none). Add the routed model's own defaults so it works the same
+# as selecting that model directly. Access checks still run when the tools and filters are loaded.
+def add_routed_model_defaults(form_data: dict, metadata: dict, model: dict, tool_servers_enabled: bool) -> None:
+    meta = (model.get('info') or {}).get('meta') or {}
+    tool_ids = [
+        tool_id for tool_id in meta.get('toolIds') or [] if tool_servers_enabled or not tool_id.startswith('server:')
+    ]
+    if tool_ids:
+        form_data['tool_ids'] = list(dict.fromkeys([*(form_data.get('tool_ids') or []), *tool_ids]))
+    filter_ids = meta.get('defaultFilterIds') or []
+    if filter_ids:
+        metadata['filter_ids'] = list(dict.fromkeys([*(metadata.get('filter_ids') or []), *filter_ids]))
+
+
 async def score_routes_with_decisions(
     decisions: dict, routes: dict[str, dict], messages: list[dict], user
 ) -> dict[str, float]:

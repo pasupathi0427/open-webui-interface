@@ -150,7 +150,7 @@ from open_webui.utils.response import (
     update_usage_snapshot,
 )
 from open_webui.models.usage import Usage  # CUSTOM
-from open_webui.utils.router_models import resolve_router_model
+from open_webui.utils.router_models import add_routed_model_defaults, resolve_router_model  # CUSTOM: defaults
 from open_webui.utils.sanitize import sanitize_code
 from open_webui.utils.skills import (
     apply_skills_create_prompt,
@@ -2125,6 +2125,10 @@ async def process_chat_payload(request, form_data, user, metadata, model):
         form_data['model'] = selected_model_id
         metadata['selected_model_id'] = selected_model_id
         metadata['strategy'] = strategy
+        # CUSTOM: requests from the chat screen carry the router's (empty) tool and filter defaults;
+        # add the routed model's own, as if the user had selected it.
+        if metadata.get('session_id'):
+            add_routed_model_defaults(form_data, metadata, selected_model, ENABLE_TOOL_SERVERS)
 
     payload_tools = form_data.get('tools', None)  # snapshot before filters
     form_data = apply_params_to_form_data(form_data, model)

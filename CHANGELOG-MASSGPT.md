@@ -76,6 +76,8 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/router_models.py (also) — new `get_pattern_messages`; `resolve_router_model` matches patterns on the latest user message unless `patterns_latest_message` is off
 - src/lib/components/admin/Settings/Models/RouterModelModal.svelte (also) — `patternsLatestMessage` state (load, save, reset) and a "Match latest user message only" switch under the Patterns list
 - src/lib/i18n/locales/en-US/translation.json (also) — "Match latest user message only" and its description
+- backend/open_webui/utils/router_models.py (also) — new `add_routed_model_defaults` (routed model's `toolIds` and `defaultFilterIds`)
+- backend/open_webui/utils/middleware.py — `add_routed_model_defaults` import; `process_chat_payload` router block calls it for chat-screen requests (`session_id`) after picking the model
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
@@ -840,3 +842,11 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Conditions (Decisions API) are unchanged: they still receive the whole conversation, and the default prompt judges the latest message.
 - Tests: `backend/scripts/tests/test_router_patterns.py` (missing setting and on → earlier "policy" reply ignored; off → whole conversation; latest message still matches; latest user message found behind an assistant turn; schema default). Run with the System One tests: 24 passed, 1 live test skipped.
 - Files modified: configs.py, router_models.py, RouterModelModal.svelte, en-US translation.json (see Upstream touchpoints)
+
+## [2026-12-14] Router models — routed model brings its own tools and default filters
+
+- Why (owner): an HR router sent "what time did I punch in?" to the attendance manager, but the attendance tools (`cosec_attendance`, `time_calculator`) were missing until the user switched them on under More. The chat screen picks default tools and toggle filters from the selected model, which is the router (none); the server then routed but only used what the screen sent. System prompt, params, knowledge and skills already followed the routed model.
+- `add_routed_model_defaults` adds the routed model's `toolIds` and `defaultFilterIds` to the request (kept in order, no duplicates, the user's own selections kept). Tool-server ids (`server:...`) are skipped when tool servers are disabled. Only for chat-screen requests (`session_id`); API callers still choose their own tools. Access checks are unchanged (`get_tools`, `connect_mcp_server`, filter pipeline).
+- Not covered: default features (web search, image generation, code interpreter) still come from the selected (router) model.
+- Tests: `backend/scripts/tests/test_router_defaults.py`. With the other router tests: 29 passed, 1 live test skipped. Not yet checked in a running One UI.
+- Files modified: router_models.py, middleware.py (see Upstream touchpoints)
