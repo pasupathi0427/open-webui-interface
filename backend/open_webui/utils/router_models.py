@@ -53,6 +53,14 @@ def match_route_with_pattern(route: dict, messages: list[dict]) -> bool:
     )
 
 
+# CUSTOM: patterns match the latest user message unless the router model opts into the whole conversation.
+def get_pattern_messages(messages: list[dict], latest_message_only: bool) -> list[dict]:
+    if not latest_message_only:
+        return messages
+    latest_user = next((message for message in reversed(messages) if message.get('role') == 'user'), None)
+    return [latest_user] if latest_user else []
+
+
 async def score_routes_with_decisions(
     decisions: dict, routes: dict[str, dict], messages: list[dict], user
 ) -> dict[str, float]:
@@ -87,8 +95,11 @@ async def resolve_router_model(model_id: str, form_data: dict, user) -> tuple[st
     messages = get_conversation_messages(form_data.get('messages') or [])
 
     # 1. Patterns: exact, free, and they always win.
+    # CUSTOM: by default only the latest user message is matched, so words in earlier turns
+    # (including the assistant's own replies) don't pin every later question to one route.
+    pattern_messages = get_pattern_messages(messages, meta.get('patterns_latest_message', True))
     for route in routes:
-        if route.get('pattern') and match_route_with_pattern(route, messages):
+        if route.get('pattern') and match_route_with_pattern(route, pattern_messages):
             return route['model_id'], None
 
     # 2. Conditions: one Decisions call; the most likely condition wins.

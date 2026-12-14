@@ -70,6 +70,7 @@
 	let conditionRoutes = [];
 	let defaultRoutes = [];
 	let strategy = 'first';
+	let patternsLatestMessage = true; // CUSTOM: match patterns on the latest user message only
 	let decisions = { ...DEFAULT_DECISIONS };
 
 	let accessGrants = [];
@@ -155,7 +156,8 @@
 				profile_image_url: profileImageUrl,
 				description: description || null,
 				routes,
-				strategy
+				strategy,
+				patterns_latest_message: patternsLatestMessage // CUSTOM
 			},
 			config: conditions.length > 0 ? { decisions } : {}
 		};
@@ -179,6 +181,7 @@
 		description = '';
 		initRoutes();
 		strategy = 'first';
+		patternsLatestMessage = true; // CUSTOM
 		decisions = { ...DEFAULT_DECISIONS };
 	};
 
@@ -197,6 +200,7 @@
 			description = '';
 			initRoutes();
 			strategy = 'first';
+			patternsLatestMessage = true; // CUSTOM
 			decisions = { ...DEFAULT_DECISIONS };
 			accessGrants = [];
 		}
@@ -207,6 +211,7 @@
 			description = model.meta.description;
 			initRoutes(model.meta?.routes ?? []);
 			strategy = model.meta?.strategy ?? 'first';
+			patternsLatestMessage = model.meta?.patterns_latest_message ?? true; // CUSTOM
 			decisions = { ...DEFAULT_DECISIONS, ...(model.config?.decisions ?? {}) };
 			accessGrants =
 				/** @type {any} */ (($models ?? []).find((m) => m.id === model.id))?.info?.access_grants ??
@@ -509,6 +514,23 @@
 										<Plus className="size-3" strokeWidth="2" />
 										{$i18n.t('Add pattern')}
 									</button>
+									<!-- CUSTOM: match patterns on the latest user message only (default) or the whole conversation -->
+									<div class="flex items-center justify-between gap-2 pt-1">
+										<div class="min-w-0">
+											<div id="router-patterns-latest-label" class="text-xs">
+												{$i18n.t('Match latest user message only')}
+											</div>
+											<div class="text-[0.6875rem] text-base-400 dark:text-base-600">
+												{$i18n.t(
+													'On: patterns check only the newest user message. Off: they check the whole conversation, including assistant replies.'
+												)}
+											</div>
+										</div>
+										<Switch
+											bind:state={patternsLatestMessage}
+											ariaLabelledbyId="router-patterns-latest-label"
+										/>
+									</div>
 								</div>
 							</ModelSettingsSection>
 

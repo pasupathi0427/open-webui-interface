@@ -72,6 +72,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/routers/configs.py — `RouterModelDecisionsConfig.use_systemone_proxy: bool = False`
 - backend/open_webui/utils/router_models.py — `post_systemone` import; `score_routes_with_decisions` posts through `post_systemone` when `use_systemone_proxy` is on
 - src/lib/i18n/locales/en-US/translation.json (also) — "Use System One proxy" and its description
+- backend/open_webui/routers/configs.py (also) — `RouterModelMeta.patterns_latest_message: bool = True`
+- backend/open_webui/utils/router_models.py (also) — new `get_pattern_messages`; `resolve_router_model` matches patterns on the latest user message unless `patterns_latest_message` is off
+- src/lib/components/admin/Settings/Models/RouterModelModal.svelte (also) — `patternsLatestMessage` state (load, save, reset) and a "Match latest user message only" switch under the Patterns list
+- src/lib/i18n/locales/en-US/translation.json (also) — "Match latest user message only" and its description
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
@@ -826,4 +830,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - New file `backend/open_webui/utils/systemone.py`: turns the router's Decisions request into System One (`input` → `state`, each predicate → a `noul` question keyed by its name), posts it to `{base}/systemone` (Bearer key if set, 15 s HTTP timeout, router's 5 s limit still applies) and turns `answers.<name>.noul` back into predicate probabilities. The existing `parse_decision_scores` still validates every answer, so a missing, extra, refused or out-of-range answer fails the call and the router falls back to its default routes.
 - Switch: Admin › Router models › edit › Decisions API › "Use System One proxy", off by default. Off = unchanged `/decisions` call.
 - Tests: `backend/scripts/tests/test_router_systemone.py` (translation both ways, bad answers, toggle on/off/missing; optional live check with `SYSTEMONE_TEST_URL`).
+- Files modified: configs.py, router_models.py, RouterModelModal.svelte, en-US translation.json (see Upstream touchpoints)
+
+## [2026-12-14] Router models — Patterns match the latest user message (switchable)
+
+- Why (owner): upstream matches Patterns against every message in the chat, including the assistant's replies. Once the HR policy model answered with the word "policy", a policy Pattern caught every later question in that chat, even "what is my leave balance?". The Kev routing test (168 labelled HR messages) needs Patterns to settle leave-policy vs leave-data ties, so they must only look at the new question.
+- New router model setting `meta.patterns_latest_message`, default **on**: Patterns check only the newest user message. Off = upstream behaviour (whole conversation). Router models saved before this change have no value and get the new default.
+- Admin › Router models › edit › Patterns: "Match latest user message only" switch under the pattern list.
+- Conditions (Decisions API) are unchanged: they still receive the whole conversation, and the default prompt judges the latest message.
+- Tests: `backend/scripts/tests/test_router_patterns.py` (missing setting and on → earlier "policy" reply ignored; off → whole conversation; latest message still matches; latest user message found behind an assistant turn; schema default). Run with the System One tests: 24 passed, 1 live test skipped.
 - Files modified: configs.py, router_models.py, RouterModelModal.svelte, en-US translation.json (see Upstream touchpoints)

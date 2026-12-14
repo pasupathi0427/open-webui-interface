@@ -748,6 +748,7 @@ class RouterModelRoute(BaseModel):
 class RouterModelMeta(BaseModel):
     routes: list[RouterModelRoute] = Field(min_length=1)
     strategy: Literal['first', 'random'] = 'first'
+    patterns_latest_message: bool = True  # CUSTOM: match patterns on the latest user message only
     model_config = ConfigDict(extra='allow')
 
     @model_validator(mode='before')
