@@ -78,6 +78,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/i18n/locales/en-US/translation.json (also) — "Match latest user message only" and its description
 - backend/open_webui/utils/router_models.py (also) — new `add_routed_model_defaults` (routed model's `toolIds` and `defaultFilterIds`)
 - backend/open_webui/utils/middleware.py — `add_routed_model_defaults` import; `process_chat_payload` router block calls it for chat-screen requests (`session_id`) after picking the model
+- src/lib/components/chat/Messages/ResponseMessage.svelte — `ThinkingIndicator` import; the waiting cursor block shows the cursor only once text streams, and `<ThinkingIndicator />` before the first text or status
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
 - backend/open_webui/models/users.py — `delete_user_by_id`: one `remove_user(id)` call after the commit (tool credentials export)
@@ -850,3 +851,10 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Not covered: default features (web search, image generation, code interpreter) still come from the selected (router) model.
 - Tests: `backend/scripts/tests/test_router_defaults.py`. With the other router tests: 29 passed, 1 live test skipped. Not yet checked in a running One UI.
 - Files modified: router_models.py, middleware.py (see Upstream touchpoints)
+
+## [2026-12-14] Chat — "Thinking..." row while waiting for the first reply text
+
+- Why (owner): between sending a message and the first status or text (router decision, model start-up), the reply showed only a lone blinking bar, which looked stuck.
+- New `src/lib/components/chat/Messages/ThinkingIndicator.svelte`: three bouncing dots and a shimmering "Thinking..." label, styled like the other status rows (`role="status"`, dots still under reduced motion).
+- `ResponseMessage.svelte`: the blinking cursor stays while text streams; before any text or status the Thinking row shows instead. Once a status (e.g. "Checked the time") appears, the status row takes over as before.
+- Reuses the existing "Thinking..." translation key. Prettier clean; compiled by the Vite dev server.

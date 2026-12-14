@@ -49,6 +49,7 @@
 	import equal from 'fast-deep-equal';
 
 	import Name from './Name.svelte';
+	import ThinkingIndicator from './ThinkingIndicator.svelte'; // CUSTOM
 	import ProfileImage from './ProfileImage.svelte';
 	import Image from '$lib/components/common/Image.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
@@ -1033,12 +1034,15 @@
 								/>
 							{/if}
 
-							{#if !compacting && !message.done && !message.error && (hasResponseContent || !hasVisibleStatus)}
+							{#if !compacting && !message.done && !message.error && hasResponseContent}
 								<div class="text-[0.90625rem] leading-relaxed">
 									<span
 										class="inline-block w-[0.125rem] h-3.5 bg-base-400 dark:bg-base-500 ml-0.5 animate-cursor-pulse align-text-bottom"
 									></span>
 								</div>
+							{:else if !compacting && !message.done && !message.error && !hasVisibleStatus}
+								<!-- CUSTOM: "Thinking" row instead of a lone cursor before the first text or status -->
+								<ThinkingIndicator />
 							{/if}
 
 							{#if message?.error}
