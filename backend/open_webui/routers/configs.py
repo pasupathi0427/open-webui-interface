@@ -776,7 +776,15 @@ class RouterModelDecisionsConfig(BaseModel):
     model: str = 'gpt-6-luna'
     threshold: float = Field(default=0.5, ge=0, le=1)
     prompt: str = ''
-    use_systemone_proxy: bool = False  # CUSTOM: call {base}/systemone and translate (Kev)
+    # CUSTOM: decisions = {base}/decisions, systemone = {base}/systemone (Kev), chat = {base}/chat/completions (Spark)
+    api_format: Literal['decisions', 'systemone', 'chat'] = 'decisions'
+
+    @model_validator(mode='before')
+    @classmethod
+    def api_format_from_systemone_proxy(cls, data):  # CUSTOM: settings saved with the old System One switch
+        if isinstance(data, dict) and 'api_format' not in data and data.get('use_systemone_proxy'):
+            return {**data, 'api_format': 'systemone'}
+        return data
 
 
 class RouterModelConfig(BaseModel):

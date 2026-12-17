@@ -63,7 +63,14 @@
 		model: 'gpt-6-luna',
 		threshold: 0.5,
 		prompt: '',
-		use_systemone_proxy: false // CUSTOM
+		api_format: 'decisions' // CUSTOM: decisions | systemone (Kev) | chat (/chat/completions)
+	};
+
+	// CUSTOM: hint shown under the Decisions API format picker.
+	const DECISIONS_API_HINTS = {
+		decisions: 'For decision servers with the Decisions API.',
+		systemone: 'For decision servers with the System One API.',
+		chat: 'For any OpenAI-compatible chat model. The conditions are sent as one prompt.'
 	};
 
 	let patternRoutes = [];
@@ -213,6 +220,11 @@
 			strategy = model.meta?.strategy ?? 'first';
 			patternsLatestMessage = model.meta?.patterns_latest_message ?? true; // CUSTOM
 			decisions = { ...DEFAULT_DECISIONS, ...(model.config?.decisions ?? {}) };
+			// CUSTOM: routers saved with the old System One switch
+			if (!model.config?.decisions?.api_format && decisions.use_systemone_proxy) {
+				decisions.api_format = 'systemone';
+			}
+			delete decisions.use_systemone_proxy;
 			accessGrants =
 				/** @type {any} */ (($models ?? []).find((m) => m.id === model.id))?.info?.access_grants ??
 				[];
@@ -737,25 +749,34 @@
 											ariaLabel={$i18n.t('Prompt')}
 											rows={1}
 										/>
-										<!-- CUSTOM: System One proxy for servers that only serve /systemone (e.g. Kev) -->
+										<!-- CUSTOM: Decisions API format, for servers that only serve /systemone (Kev) or /chat/completions (Spark) -->
 										<div class="flex items-center justify-between gap-2 pt-1">
 											<div class="min-w-0">
-												<div id="router-systemone-proxy-label" class="text-xs">
-													{$i18n.t('Use System One proxy')}
+												<div id="router-decisions-format-label" class="text-xs">
+													{$i18n.t('API format')}
 												</div>
 												<div class="text-[0.6875rem] text-base-400 dark:text-base-600">
 													{$i18n.t(
-														'For decision servers that only serve /systemone, such as Kev. Sends the conditions to {{url}} and translates the answers.',
-														{
-															url: `${(decisions.api_base_url || '').replace(/\/+$/, '')}/systemone`
-														}
+														DECISIONS_API_HINTS[decisions.api_format] ??
+															DECISIONS_API_HINTS.decisions
 													)}
 												</div>
 											</div>
-											<Switch
-												bind:state={decisions.use_systemone_proxy}
-												ariaLabelledbyId="router-systemone-proxy-label"
-											/>
+											<select
+												class="shrink-0 py-0.5 text-xs bg-transparent outline-hidden"
+												bind:value={decisions.api_format}
+												aria-labelledby="router-decisions-format-label"
+											>
+												<option value="decisions" class="bg-base-50 dark:bg-base-700"
+													>{$i18n.t('Decisions')}</option
+												>
+												<option value="systemone" class="bg-base-50 dark:bg-base-700"
+													>{$i18n.t('System One')}</option
+												>
+												<option value="chat" class="bg-base-50 dark:bg-base-700"
+													>{$i18n.t('Chat completions')}</option
+												>
+											</select>
 										</div>
 									</div>
 								</ModelSettingsSection>
