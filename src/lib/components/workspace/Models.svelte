@@ -8,6 +8,7 @@
 	import CommentsDropdown from '$lib/components/comments/CommentsDropdown.svelte';
 	import type { CommentsRequest } from '$lib/components/comments/CommentsPanel.svelte';
 	let listElement: HTMLElement;
+	let searchInput: HTMLInputElement;
 	let comments: CommentsRequest | null = null;
 	import WorkspaceAccessModal from './common/WorkspaceAccessModal.svelte';
 	let accessModal: WorkspaceAccessModal;
@@ -22,7 +23,7 @@
 	import { onMount, getContext, tick, onDestroy } from 'svelte';
 
 	const i18n = getContext<any>('i18n');
-	const { workspaceActions, workspaceCounts } = getContext<WorkspaceContext>('workspace');
+	const { workspaceCounts } = getContext<WorkspaceContext>('workspace');
 	dayjs.extend(relativeTime);
 
 	import {
@@ -41,6 +42,7 @@
 		deleteModelById,
 		getModelById,
 		getModelItems as getWorkspaceModels,
+		getModelOwners,
 		getModelTags,
 		toggleModelById,
 		updateModelById
@@ -62,10 +64,16 @@
 	import ModelMenu from './Models/ModelMenu.svelte';
 	import ModelDeleteConfirmDialog from '../common/ConfirmDialog.svelte';
 	import Tooltip from '../common/Tooltip.svelte';
+	import FilterMenu, {
+		workspaceSections,
+		type WorkspaceFilters
+	} from '$lib/components/workspace/common/FilterMenu.svelte';
+	import FilterChips from '$lib/components/workspace/common/FilterChips.svelte';
+	import SplitCreateButton from '$lib/components/common/SplitCreateButton.svelte';
 	import ProfilePreview from '$lib/components/channel/Messages/Message/ProfilePreview.svelte';
 	import ProfileImage from '$lib/components/chat/Messages/ProfileImage.svelte';
 	import GarbageBin from '../icons/GarbageBin.svelte';
-	import Search from '../icons/Search.svelte';
+	import Icon from '$lib/components/chat/FileNav/Icon.svelte';
 	import Switch from '../common/Switch.svelte';
 	import Spinner from '../common/Spinner.svelte';
 	import XMark from '../icons/XMark.svelte';
@@ -76,8 +84,6 @@
 
 	import Dropdown from '$lib/components/common/Dropdown.svelte';
 	import DropdownMenu from '$lib/components/common/DropdownMenu.svelte';
-	import ViewSelector from './common/ViewSelector.svelte';
-	import TagSelector from './common/TagSelector.svelte';
 	import CommunityDiscover from './common/CommunityDiscover.svelte';
 	import Pagination from '../common/Pagination.svelte';
 	import Badge from '$lib/components/common/Badge.svelte';
@@ -86,7 +92,6 @@
 
 	let importFiles;
 	let modelsImportInputElement: HTMLInputElement;
-	let tagsContainerElement: HTMLDivElement;
 
 	let loaded = false;
 
@@ -96,11 +101,22 @@
 	let updatingModels: Record<string, boolean> = {};
 
 	let tags = [];
-	let selectedTag = '';
+	let owners: { id: string; name: string }[] = [];
 
 	let query = '';
-	let viewOption = '';
-	$: hasFilters = Boolean(query || viewOption || selectedTag);
+	let filters: WorkspaceFilters = { viewOption: '', permission: '', owners: [], tags: [] };
+	let filterMenu: FilterMenu;
+	$: filterSections = workspaceSections($i18n, $user?.id, filters, owners, tags, (change) => {
+		filters = { ...filters, ...change };
+		page = 1;
+	});
+	$: hasFilters = Boolean(
+		query ||
+		filters.viewOption ||
+		filters.permission ||
+		filters.owners.length ||
+		filters.tags.length
+	);
 
 	let sortKey = 'updated_at';
 	let sortDirection = 'desc';
@@ -117,35 +133,32 @@
 		searchController?.abort();
 	});
 
-	$: if (loaded) {
-		workspaceActions.set([
-			{
-				id: 'models-new',
-				label: $i18n.t('Create'),
-				href: '/workspace/models/create'
+	$: createActions = [
+		{
+			id: 'models-new',
+			label: $i18n.t('Create'),
+			href: '/workspace/models/create'
+		},
+		{
+			id: 'models-import',
+			label: $i18n.t('Import JSON'),
+			onClick: () => modelsImportInputElement?.click(),
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.models_import
+		},
+		{
+			id: 'models-export',
+			label: $i18n.t('Export JSON'),
+			onClick: async () => {
+				await downloadModels();
 			},
-			{
-				id: 'models-import',
-				label: $i18n.t('Import JSON'),
-				onClick: () => modelsImportInputElement?.click(),
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.models_import
-			},
-			{
-				id: 'models-export',
-				label: $i18n.t('Export JSON'),
-				onClick: async () => {
-					await downloadModels();
-				},
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.models_export
-			}
-		]);
-	}
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.models_export
+		}
+	];
 
 	$: if (
 		loaded &&
 		page !== undefined &&
-		selectedTag !== undefined &&
-		viewOption !== undefined &&
+		filters !== undefined &&
 		sortKey !== undefined &&
 		sortDirection !== undefined
 	) {
@@ -159,6 +172,7 @@
 			sortKey = key;
 			sortDirection = key === 'updated_at' ? 'desc' : 'asc';
 		}
+		page = 1;
 	};
 
 	const openModel = (model) => {
@@ -213,12 +227,14 @@
 			const res = await getWorkspaceModels(
 				localStorage.token,
 				query,
-				viewOption,
-				selectedTag,
+				filters.viewOption,
+				filters.tags,
 				sortKey,
 				sortDirection,
 				page,
-				signal
+				signal,
+				filters.owners,
+				filters.permission
 			).catch((error) => {
 				if (!signal.aborted) toast.error(`${error}`);
 				return null;
@@ -231,12 +247,18 @@
 				total = res.total;
 				workspaceCounts.update((counts) => ({ ...counts, models: total }));
 
-				// get tags
-				const fetchedTags = await getModelTags(localStorage.token).catch((error) => {
-					if (!signal.aborted) toast.error(`${error}`);
-					return [];
-				});
-				if (!signal.aborted) tags = fetchedTags;
+				// get tags and owners
+				const [fetchedTags, fetchedOwners] = await Promise.all([
+					getModelTags(localStorage.token).catch((error) => {
+						if (!signal.aborted) toast.error(`${error}`);
+						return [];
+					}),
+					getModelOwners(localStorage.token).catch(() => owners)
+				]);
+				if (!signal.aborted) {
+					tags = fetchedTags;
+					owners = fetchedOwners;
+				}
 			}
 		} catch (err) {
 			console.error(err);
@@ -381,11 +403,14 @@
 			const res = await getWorkspaceModels(
 				localStorage.token,
 				query,
-				viewOption,
-				selectedTag,
+				filters.viewOption,
+				filters.tags,
 				null,
 				null,
-				currentPage
+				currentPage,
+				undefined,
+				filters.owners,
+				filters.permission
 			);
 			if (!res || !res.items || res.items.length === 0) break;
 			allModels.push(...res.items);
@@ -464,7 +489,7 @@
 	};
 
 	onMount(async () => {
-		viewOption = localStorage.workspaceViewOption ?? '';
+		filters = { ...filters, viewOption: localStorage.workspaceViewOption ?? '' };
 		page = 1;
 
 		await tick();
@@ -570,13 +595,24 @@
 	/>
 
 	<div bind:this={listElement} class="space-y-0">
-		<div class="flex h-8 flex-1 items-center w-full gap-2">
-			<div class="flex min-w-0 flex-1 items-center">
-				<div class=" self-center ml-1 mr-3">
-					<Search className="size-3.5" />
-				</div>
+		<div class="flex h-8 flex-1 items-center w-full gap-2 pb-1">
+			<div class="sr-only" aria-live="polite" aria-atomic="true">
+				{#if hasFilters && total !== null}
+					{total === 0
+						? $i18n.t('No models found')
+						: total === 1
+							? $i18n.t('1 item')
+							: $i18n.t('{{count}} items', { count: total })}
+				{/if}
+			</div>
+			<!-- The same search as the Tasks and Chats lists. -->
+			<label
+				class="flex h-full min-w-0 flex-1 items-center gap-2 px-1 text-base-400 dark:text-base-500"
+			>
+				<Icon name="search" class="size-3.5 shrink-0" />
 				<input
-					class=" w-full text-sm py-1 rounded-r-xl outline-hidden bg-transparent"
+					bind:this={searchInput}
+					class="min-w-0 flex-1 bg-transparent text-[0.8125rem] text-base-800 outline-hidden placeholder:text-base-400 dark:text-base-100 dark:placeholder:text-base-500"
 					data-focus-fallback
 					bind:value={query}
 					aria-label={$i18n.t('Search Models')}
@@ -591,72 +627,35 @@
 						}, 300);
 					}}
 				/>
-
 				{#if query}
-					<div class="self-center pl-1.5 translate-y-[0.5px] rounded-l-xl bg-transparent">
-						<button
-							class="py-0.5 rounded-full transition hover:text-base-900 dark:hover:text-base-100 text-base-500 dark:text-base-400 px-0"
-							aria-label={$i18n.t('Clear search')}
-							on:click={() => {
-								query = '';
-								page = 1;
-								getModelList();
-							}}
-						>
-							<XMark className="size-3" strokeWidth="2" />
-						</button>
-					</div>
-				{/if}
-			</div>
-
-			<div
-				class="flex max-w-[60%] shrink-0 items-center gap-1 overflow-x-auto scrollbar-none"
-				bind:this={tagsContainerElement}
-				on:wheel={(e) => {
-					if (e.deltaY !== 0) {
-						e.preventDefault();
-						e.currentTarget.scrollLeft += e.deltaY;
-					}
-				}}
-			>
-				<div
-					class="flex w-fit gap-0.5 text-center text-sm rounded-full bg-transparent whitespace-nowrap"
-				>
-					<ViewSelector
-						bind:value={viewOption}
-						align="end"
-						onChange={async (value) => {
-							localStorage.workspaceViewOption = value;
+					<button
+						type="button"
+						class="flex size-4 shrink-0 items-center justify-center rounded-full hover:text-base-700 dark:hover:text-base-200"
+						aria-label={$i18n.t('Clear search')}
+						on:mousedown|preventDefault
+						on:click={() => {
+							query = '';
 							page = 1;
-							await tick();
+							getModelList();
+							searchInput?.focus();
 						}}
-					/>
+					>
+						<XMark className="size-3" strokeWidth="2" />
+					</button>
+				{/if}
+			</label>
 
-					{#if (tags ?? []).length > 0}
-						<TagSelector
-							bind:value={selectedTag}
-							align="end"
-							items={tags.map((tag) => {
-								return { value: tag, label: tag };
-							})}
-							onChange={async () => {
-								page = 1;
-								await tick();
-							}}
-						/>
-					{/if}
-				</div>
-
+			<div class="flex shrink-0 items-center gap-1">
+				<FilterMenu bind:this={filterMenu} sections={filterSections} />
 				<Dropdown align="end">
-					<Tooltip content={$i18n.t('Actions')}>
-						<button
-							class="flex h-8 min-w-0 max-w-28 items-center gap-1.5 rounded-xl bg-transparent px-1.5 text-[0.8125rem] font-normal text-base-700 transition hover:text-base-900 dark:text-base-200 dark:hover:text-base-100"
-							type="button"
-						>
-							<span class="min-w-0 truncate">{$i18n.t('Actions')}</span>
-							<ChevronDown className="size-3" strokeWidth="2.5" />
-						</button>
-					</Tooltip>
+					<button
+						type="button"
+						class="relative flex size-6.5 shrink-0 items-center justify-center rounded-full border border-base-100 bg-base-50/60 text-base-500 transition-colors hover:bg-base-100 hover:text-base-900 aria-expanded:bg-base-100 aria-expanded:text-base-900 dark:border-base-850 dark:bg-base-850/50 dark:text-base-400 dark:hover:bg-base-850 dark:hover:text-base-0 dark:aria-expanded:bg-base-850 dark:aria-expanded:text-base-0"
+						aria-label={$i18n.t('Actions')}
+						title={$i18n.t('Actions')}
+					>
+						<EllipsisHorizontal className="size-3.5" />
+					</button>
 
 					<div slot="content">
 						<DropdownMenu className="min-w-[10.625rem] shadow-sm">
@@ -708,18 +707,25 @@
 						</DropdownMenu>
 					</div>
 				</Dropdown>
+				<SplitCreateButton actions={createActions} />
 			</div>
 		</div>
+
+		<FilterChips
+			sections={filterSections}
+			onOpen={() => filterMenu?.open()}
+			onClear={() => filterMenu?.focus()}
+		/>
 
 		{#if models !== null}
 			{#if (models ?? []).length !== 0}
 				<!-- Previous labels retained for i18n extraction: {$i18n.t('Sort by')} -->
 				<div class="@container" id="model-list">
 					<div
-						class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_9.5rem] @max-[36rem]:gap-x-2 min-h-6 text-xs text-base-500 dark:text-base-400"
+						class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]:gap-x-2 min-h-6 text-xs text-base-500 dark:text-base-400"
 					>
 						<button
-							class="flex min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
+							class="flex min-w-0 flex-1 items-center gap-1 py-0.5 text-start"
 							type="button"
 							on:click={() => setSortKey('name')}
 						>
@@ -736,7 +742,7 @@
 						<div class="@max-[48rem]:hidden">{$i18n.t('Owner')}</div>
 
 						<button
-							class="@max-[36rem]:hidden flex min-w-0 items-center gap-1 py-0.5 text-left"
+							class="@max-[36rem]:hidden flex min-w-0 items-center gap-1 py-0.5 text-start"
 							type="button"
 							on:click={() => setSortKey('updated_at')}
 						>
@@ -756,7 +762,7 @@
 						{#each models as model (model.id)}
 							{@const localizedModelName = resolveLocalizedModelName(model, $i18n.language)}
 							<div
-								class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_9.5rem] @max-[36rem]:gap-x-2 min-h-12 rounded-lg py-1.5 hover:bg-base-1000/[0.03] dark:hover:bg-base-0/[0.03] group text-left {model.write_access
+								class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]:gap-x-2 min-h-12 rounded-lg py-1.5 hover:bg-base-1000/[0.03] dark:hover:bg-base-0/[0.03] group text-start {model.write_access
 									? 'cursor-pointer'
 									: ''} {model?.meta?.hidden ? 'opacity-50 dark:opacity-50' : ''}"
 								id="model-item-{model.id}"
@@ -781,7 +787,8 @@
 													// LICENSE covers this Open WebUI fallback logo.
 													// Do not alter, remove, obscure, or replace it except as LICENSE permits:
 													// https://docs.openwebui.com/license.
-													e.target.src = $brandLogoCircle; // CUSTOM
+													if (!e.target.src.endsWith($brandLogoCircle))
+														e.target.src = $brandLogoCircle; // CUSTOM
 												}}
 											/>
 										</div>
@@ -810,7 +817,7 @@
 
 													<Tooltip
 														content={$i18n.t('Try in chat')}
-														className="-ml-0.5 h-5 w-4 shrink-0"
+														className="-ms-0.5 h-5 w-4 shrink-0"
 														tippyOptions={{ trigger: 'mouseenter focusin' }}
 													>
 														<a

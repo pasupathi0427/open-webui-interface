@@ -31,6 +31,7 @@
 	export let files;
 	export let chatId;
 	export let modelId;
+	export let chatStreaming = false;
 	export let bridge: RealtimeCall | undefined = undefined;
 
 	let model = null;
@@ -45,7 +46,6 @@
 	let camera = false;
 	let cameraStream = null;
 
-	let chatStreaming = false;
 	let rmsLevel = 0;
 	let hasStartedSpeaking = false;
 	let mediaRecorder;
@@ -754,6 +754,7 @@
 
 	const chatEventHandler = async (e) => {
 		const { id, content } = e.detail;
+		if (!currentMessageId) void chatStartHandler(e);
 		// Collect assistant sentences only for the active message ID.
 
 		if (currentMessageId === id) {
@@ -812,7 +813,14 @@
 
 	const handleKeydown = (e: KeyboardEvent) => {
 		// Only handle M key when not typing in an input/textarea
-		if (e.key === 'm' || e.key === 'M') {
+		if (
+			(e.key === 'm' || e.key === 'M') &&
+			$settings?.keyboardShortcuts !== false &&
+			!e.repeat &&
+			!e.metaKey &&
+			!e.ctrlKey &&
+			!e.altKey
+		) {
 			const target = e.target as HTMLElement;
 			if (
 				target.tagName !== 'INPUT' &&
@@ -840,6 +848,8 @@
 			return;
 		}
 		model = ($models ?? []).find((m) => m.id === modelId);
+		// Mounted mid-reply, so chat:start was missed.
+		if (chatStreaming) assistantSpeaking = true;
 
 		if ($settings.audio?.tts?.engine === 'browser-kokoro' && !$TTSWorker) {
 			try {
@@ -988,7 +998,7 @@
 								? ' size-16'
 								: rmsLevel * 100 > 1
 									? 'size-14'
-									: 'size-12'}  transition-all rounded-full bg-cover bg-center bg-no-repeat"
+									: 'size-12'}  transition-all rounded-[25%] bg-cover bg-center bg-no-repeat"
 						style={`background-image: url('${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id}&lang=${$i18n.language}&voice=true&theme=${$brandVariant}&v=${model?.info?.updated_at}');`}
 					/>
 				{/if}
@@ -1098,7 +1108,7 @@
 										? 'size-48'
 										: rmsLevel * 100 > 1
 											? 'size-44'
-											: 'size-40'} transition-all rounded-full bg-cover bg-center bg-no-repeat"
+											: 'size-40'} transition-all rounded-[25%] bg-cover bg-center bg-no-repeat"
 								style={`background-image: url('${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id}&lang=${$i18n.language}&voice=true&theme=${$brandVariant}&v=${model?.info?.updated_at}');`}
 							/>
 						{/if}
@@ -1116,7 +1126,7 @@
 
 					<canvas id="camera-canvas" style="display:none;" />
 
-					<div class=" absolute top-4 md:top-8 left-4">
+					<div class=" absolute top-4 md:top-8 start-4">
 						<button
 							type="button"
 							aria-label={$i18n.t('Stop camera')}

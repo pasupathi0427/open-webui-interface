@@ -219,6 +219,7 @@
 
 	const keydown = (event: KeyboardEvent) => {
 		if (!show) return;
+		if (event.isComposing || event.keyCode === 229) return; // IME composition (upstream #35295)
 		if (event.key === 'Escape') {
 			event.preventDefault();
 			event.stopPropagation();

@@ -189,7 +189,10 @@ async def _verify_image_access(url: str, user, db):
 async def _verify_images(meta: ModelMeta, user, db, previous: ModelMeta | None = None) -> None:
     url = meta.profile_image_url
     if url and url.startswith('/api/v1/files/') and not (previous and url == previous.profile_image_url):
-        await _verify_image_access(url, user, db)
+        file = await _verify_image_access(url, user, db)
+        content_type = (file.meta or {}).get('content_type')
+        if not isinstance(content_type, str) or content_type not in PROFILE_IMAGE_ALLOWED_MIME_TYPES:
+            raise HTTPException(status_code=400, detail='Profile image must be a supported image.')
 
     url = meta.background_image_url
     if not url or (previous and url == previous.background_image_url):
@@ -244,15 +247,19 @@ async def _verify_knowledge_file_access(
     knowledge_items: list | None,
     user,
     db: AsyncSession,
+    previous: list | None = None,
 ) -> None:
-    """Raise 403 if any knowledge item references a file the caller cannot read."""
+    """Raise 403 if any newly added knowledge item references a file the caller cannot read."""
     if not knowledge_items or user.role == 'admin':
         return
+    previous_file_ids = {
+        item.get('id') for item in previous or [] if isinstance(item, dict) and item.get('type') == 'file'
+    }
     for item in knowledge_items:
         if not isinstance(item, dict) or item.get('type') != 'file':
             continue
         file_id = item.get('id')
-        if not file_id:
+        if not file_id or file_id in previous_file_ids:
             continue
         if not await has_access_to_file(file_id, 'read', user, db=db):
             log.warning(
@@ -280,13 +287,18 @@ PAGE_ITEM_COUNT = 30
 async def get_models(
     query: str | None = None,
     view_option: str | None = None,
-    tag: str | None = None,
+    tag: list[str] = Query(default=[]),
+    owner_ids: list[str] = Query(default=[]),
+    permission: str | None = None,
     order_by: str | None = None,
     direction: str | None = None,
     page: int | None = 1,
     user=Depends(get_verified_user),
     db: AsyncSession = Depends(get_async_session),
 ):
+    if len(tag) > 50 or len(owner_ids) > 50:
+        raise HTTPException(status_code=422, detail='Too many filters')
+
     limit = PAGE_ITEM_COUNT
 
     page = max(1, page)
@@ -298,7 +310,11 @@ async def get_models(
     if view_option:
         filter['view_option'] = view_option
     if tag:
-        filter['tag'] = tag
+        filter['tags'] = tag
+    if owner_ids:
+        filter['owner_ids'] = owner_ids
+    if permission in ('write', 'read_only'):
+        filter['permission'] = permission
     if order_by:
         filter['order_by'] = order_by
     if direction:
@@ -384,6 +400,21 @@ async def get_model_tags(user=Depends(get_verified_user), db: AsyncSession = Dep
         db=db,
     )
     return sorted(tags)
+
+
+@router.get('/owners', response_model=list[dict])
+async def get_model_owners(user=Depends(get_verified_user), db: AsyncSession = Depends(get_async_session)):
+    """Who owns the models the workspace list shows, you first, for its owner filter."""
+    filter = {}
+    if not user.role == 'admin' or not BYPASS_ADMIN_ACCESS_CONTROL:
+        groups = await Groups.get_groups_by_member_id(user.id, db=db, include_inherited=True)
+        if groups:
+            filter['group_ids'] = [group.id for group in groups]
+
+        filter['user_id'] = user.id
+
+    owners = await Models.get_owners(filter, db=db)
+    return sorted(owners, key=lambda owner: owner['id'] != user.id)
 
 
 # Create New Model
@@ -536,6 +567,8 @@ async def export_models(
         if url and url.startswith('/api/v1/files/'):
             try:
                 file = await Files.get_file_by_id(url.split('/')[-2], db=db)
+                if file.meta['content_type'] not in PROFILE_IMAGE_ALLOWED_MIME_TYPES:
+                    raise ValueError('Profile image is not an allowed image type')
                 path = await asyncio.to_thread(Storage.get_file, file.path)
                 image_data = base64.b64encode(await asyncio.to_thread(Path(path).read_bytes)).decode('ascii')
                 data['meta']['profile_image_url'] = f'data:{file.meta["content_type"]};base64,{image_data}'
@@ -616,6 +649,7 @@ async def import_models(
                             (model_data.get('meta') or {}).get('knowledge'),
                             user,
                             db,
+                            existing_models[model_id].meta.knowledge if model_id in existing_models else None,
                         )
                     except HTTPException:
                         log.warning(
@@ -930,7 +964,7 @@ async def delete_model_history_entry(
     return True
 
 
-async def _verify_version_dependencies(request, form, user, db):
+async def _verify_version_dependencies(request, form, user, db, previous: list | None = None):
     from open_webui.models.functions import Functions
     from open_webui.models.knowledge import Knowledges
     from open_webui.models.notes import Notes
@@ -955,10 +989,15 @@ async def _verify_version_dependencies(request, form, user, db):
         available = await get_all_models(request, user=user)
         if not any(model['id'] == form.base_model_id for model in available):
             raise HTTPException(400, 'The base model is unavailable.')
+    previous_file_ids = {
+        item.get('id') for item in previous or [] if isinstance(item, dict) and item.get('type') == 'file'
+    }
     for item in form.meta.knowledge or []:
         if not isinstance(item, dict) or not item.get('id') or item.get('legacy'):
             continue
         if item.get('type') == 'file':
+            if item['id'] in previous_file_ids:
+                continue
             file = await Files.get_file_by_id(item['id'], db=db)
             if not file or not (user.role == 'admin' or await has_access_to_file(file.id, 'read', user, db=db)):
                 raise HTTPException(400, 'A referenced knowledge file is missing or inaccessible.')
@@ -1005,7 +1044,7 @@ async def set_model_version(
     if user.role != 'admin' and model.base_model_id and not form.base_model_id:
         raise HTTPException(403, ERROR_MESSAGES.ACCESS_PROHIBITED)
     await _check_model_controls(form, model, user, request)
-    await _verify_version_dependencies(request, form, user, db)
+    await _verify_version_dependencies(request, form, user, db, model.meta.knowledge)
     await _verify_images(form.meta, user, db)
     await _verify_voice_avatar(form.meta.voice_avatar, user, db)
     result = await Models.update_model_by_id(id, form, db=db, user_id=user.id, production_version_id=entry.id)
@@ -1019,6 +1058,34 @@ async def set_model_version(
         data={'name': result.name, 'version_id': result.version_id},
     )
     return model_response(result)
+
+
+async def get_connection_profile_image(request: Request, model_id: str) -> str | None:
+    """Default image set on the connection a model is served from, if any."""
+    models = request.app.state.MODELS or {}
+    model = models.get(model_id)
+    # Workspace models are served through their base model's connection.
+    base_model_id = ((model or {}).get('info') or {}).get('base_model_id')
+    if base_model_id:
+        model = models.get(base_model_id, model)
+    if not model:
+        return None
+
+    if model.get('owned_by') == 'openai' and 'urlIdx' in model:
+        api_configs = await Config.get('openai.api_configs', {}) or {}
+        indices = [model['urlIdx']]
+    elif model.get('owned_by') == 'ollama':
+        api_configs = await Config.get('ollama.api_configs', {}) or {}
+        # The same Ollama model can be served by several connections; the first with an image wins.
+        indices = (model.get('ollama') or {}).get('urls', [])
+    else:
+        return None
+
+    for idx in indices:
+        url = (api_configs.get(str(idx)) or {}).get('profile_image_url')
+        if url:
+            return url
+    return None
 
 
 @router.get('/model/profile/image')
@@ -1067,6 +1134,11 @@ async def get_model_profile_image(
                 if read_access:
                     profile_image_url = router_meta.get('profile_image_url')
                 break
+
+    # Fallback: the connection's default image. The model editor stores the logo as the default,
+    # so a stored logo counts as no image of its own.
+    if read_access and (not profile_image_url or profile_image_url.endswith('/static/favicon.png')):
+        profile_image_url = await get_connection_profile_image(request, id) or profile_image_url
 
     if profile_image_url:
         if profile_image_url.startswith('http'):
@@ -1227,6 +1299,7 @@ async def update_model_by_id(
         getattr(form_data.meta, 'knowledge', None) if form_data.meta else None,
         user,
         db,
+        model.meta.knowledge,
     )
 
     if 'base_model_id' not in form_data.model_fields_set:

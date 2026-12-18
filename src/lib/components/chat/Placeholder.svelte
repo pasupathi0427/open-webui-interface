@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores';
 	import type { MachineContext } from '$lib/types';
+	import type { FolderSection } from '$lib/utils/folders';
 	import type { Writable } from 'svelte/store';
 	import { toast } from 'svelte-sonner';
 	import { marked } from 'marked';
@@ -56,6 +57,8 @@
 	export let chatId = '';
 	export let onNewFolderChat: () => void = () => {};
 	export let folderTabActions: import('svelte').Snippet | undefined = undefined;
+	/** Opens the folder's files in tabs. */
+	export let onOpenFiles: import('./Messages/machinePaths').OpenMachinePath = () => {};
 
 	export let prompt = '';
 	export let files = [];
@@ -66,6 +69,7 @@
 	export let selectedMachineId: Pick<Writable<string | null>, 'subscribe' | 'set'>;
 	export let machineSkills: Writable<any[]>;
 	export let messageInput = null;
+	export let autofocus = true;
 
 	export let selectedToolIds = [];
 	export let selectedSkillIds = [];
@@ -107,8 +111,9 @@
 
 	// Height of the floating folder composer, so lists can scroll clear of it.
 	let composerHeight = 0;
-	// The composer only belongs with the folder's chats, not its notes or automations.
-	let folderSection: 'chats' | 'notes' | 'automations' | 'knowledge' = 'chats';
+	// The composer belongs with the folder's overview and chats, not its tasks, knowledge or library.
+	export let folderSection: FolderSection = 'overview';
+	$: folderComposer = ['overview', 'chats'].includes(folderSection);
 
 	let models = [];
 	export let selectedModelIdx = 0;
@@ -153,6 +158,7 @@
 {#snippet composer(defaultPlaceholder = '')}
 	<MessageInput
 		{selectedMachineId}
+		{autofocus}
 		{machineSelectionEnabled}
 		{disabled}
 		{machineSkills}
@@ -228,9 +234,7 @@
 	{#if $selectedFolder}
 		<div
 			class="relative min-h-0 w-full flex-1"
-			style="--folder-composer-space: {folderReadOnly || folderSection !== 'chats'
-				? 0
-				: composerHeight}px"
+			style="--folder-composer-space: {folderReadOnly || !folderComposer ? 0 : composerHeight}px"
 		>
 			<FolderPlaceholder
 				folder={$selectedFolder}
@@ -238,15 +242,16 @@
 				bind:folderTabActions
 				bind:folderSection
 				onNewChat={onNewFolderChat}
+				{onOpenFiles}
 			/>
 
 			{#if !folderReadOnly}
 				<!-- Same mount as the in-chat composer, floating over the list and board. -->
 				<div
-					class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-base-0 from-40% to-transparent pt-8 pb-2 text-left dark:from-base-900 {dragged
+					class="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-base-0 from-40% to-transparent pt-8 pb-[max(0.5rem,calc(env(safe-area-inset-bottom)/2))] text-start dark:from-base-900 {dragged
 						? 'z-0'
 						: 'z-10'}"
-					class:hidden={folderSection !== 'chats'}
+					class:hidden={!folderComposer}
 					bind:clientHeight={composerHeight}
 				>
 					<div class="pointer-events-auto">

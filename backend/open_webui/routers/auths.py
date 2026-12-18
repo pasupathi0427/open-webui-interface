@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse, Response
 from ldap3 import NONE, Connection, Server, Tls
 from ldap3.utils.conv import escape_filter_chars
-from ldap3.utils.dn import parse_dn
+from ldap3.utils.dn import escape_rdn, parse_dn
 from open_webui.config import (
     ENABLE_PASSWORD_AUTH,
     OAUTH_PROVIDERS,
@@ -131,15 +131,24 @@ ADMIN_CONFIG_KEYS = {
     'AUTOMATION_MAX_COUNT': 'automations.max_count',
     'AUTOMATION_MIN_INTERVAL': 'automations.min_interval',
     'AUTOMATION_MAX_CONCURRENT': 'automations.max_concurrent',
+    'AUTOMATION_CODE_TIMEOUT': 'automations.code_timeout',
     'ENABLE_AUTOMATIONS': 'automations.enable',
     'ENABLE_AUTOMATION_WEBHOOKS': 'automations.webhooks.enable',
     'ENABLE_CHANNELS': 'channels.enable',
+    'ENABLE_TEAMS': 'teams.enable',
+    'ENABLE_TASKS': 'tasks.enable',
+    'ENABLE_CANVAS': 'canvas.enable',
+    'ENABLE_ARTIFACTS': 'artifacts.enable',
     'ENABLE_COMMENTS': 'comments.enable',
     'ENABLE_NOTIFICATIONS': 'notifications.enable',
     'ENABLE_ENCRYPTED_CHANNELS': 'channels.encryption.enable',
     'ENABLE_APPS': 'apps.enable',
+    'ENABLE_TETHER': 'tether.enable',
     'CHANNEL_MODEL_RESPONSE_MODE': 'channels.model_response_mode',
     'ENABLE_CALENDAR': 'calendar.enable',
+    'ENABLE_CALENDAR_SUBSCRIPTIONS': 'calendar.subscriptions.enable',
+    'ENABLE_CALENDAR_PUBLISHING': 'calendar.publishing.enable',
+    'ENABLE_CALENDAR_CALDAV': 'calendar.caldav.enable',
     'ENABLE_MEMORIES': 'memories.enable',
     'ENABLE_MEMORY_SYSTEM_CONTEXT': 'memories.system_context.enable',
     'ENABLE_SKILL_LAZY_LOADING': 'skills.lazy_loading.enable',
@@ -147,6 +156,8 @@ ADMIN_CONFIG_KEYS = {
     'SKILL_PREVIEW_MAX_CHARS': 'skills.preview_max_chars',
     'VIEW_CHAT_MAX_CHARS': 'chats.view_max_chars',
     'TOOL_OUTPUT_MAX_CHARS': 'tools.output_max_chars',
+    'ENABLE_TOOL_SANDBOX': 'tools.sandbox.enable',
+    'TOOL_SANDBOX_ENGINE': 'tools.sandbox.engine',
     'ENABLE_NOTES': 'notes.enable',
     'ENABLE_USER_WEBHOOKS': 'ui.enable_user_webhooks',
     'ENABLE_USER_STATUS': 'users.enable_status',
@@ -242,6 +253,7 @@ async def get_session_user(
         'name': user.name,
         'role': user.role,
         'profile_image_url': user.profile_image_url,
+        'profile_banner_image_url': user.profile_banner_image_url,
         'bio': user.bio,
         'gender': user.gender,
         'date_of_birth': user.date_of_birth,
@@ -440,6 +452,15 @@ async def ldap_auth(
     if not form_data.password or not form_data.password.strip():
         raise HTTPException(400, detail=ERROR_MESSAGES.INVALID_CRED)
 
+    # Directories ignore case and extra spaces in names, so the limit must too.
+    if await signin_rate_limiter.is_limited(
+        request.app.state.redis, 'ldap:' + ' '.join(form_data.user.lower().split())
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=ERROR_MESSAGES.RATE_LIMIT_EXCEEDED,
+        )
+
     # NOW load LDAP config variables
     LDAP_SERVER_LABEL = await Config.get('ldap.server.label')
     LDAP_SERVER_HOST = await Config.get('ldap.server.host')
@@ -475,6 +496,12 @@ async def ldap_auth(
             use_ssl=LDAP_USE_TLS,
             tls=tls,
         )
+        # With %s in the Application DN, search as the person signing in
+        # instead of a service account.
+        bind_as_user = '%s' in (LDAP_APP_DN or '')
+        if bind_as_user:
+            LDAP_APP_DN = LDAP_APP_DN.replace('%s', escape_rdn(form_data.user))
+            LDAP_APP_PASSWORD = form_data.password
         connection_app = Connection(
             server,
             LDAP_APP_DN,
@@ -483,7 +510,10 @@ async def ldap_auth(
             authentication='SIMPLE' if LDAP_APP_DN else 'ANONYMOUS',
         )
         if not await asyncio.to_thread(connection_app.bind):
-            raise HTTPException(400, detail='Application account bind failed')
+            raise HTTPException(
+                400,
+                detail=ERROR_MESSAGES.INVALID_CRED if bind_as_user else 'Application account bind failed',
+            )
 
         ENABLE_LDAP_GROUP_MANAGEMENT = await Config.get('ldap.group.enable_management')
         ENABLE_LDAP_GROUP_CREATION = await Config.get('ldap.group.enable_creation')
@@ -496,8 +526,8 @@ async def ldap_auth(
         ]
         if ENABLE_LDAP_GROUP_MANAGEMENT:
             search_attributes.append(f'{LDAP_ATTRIBUTE_FOR_GROUPS}')
-            log.info('LDAP Group Management enabled. Adding %s to search attributes', LDAP_ATTRIBUTE_FOR_GROUPS)
-        log.info('LDAP search attributes: %s', search_attributes)
+            log.debug('LDAP Group Management enabled. Adding %s to search attributes', LDAP_ATTRIBUTE_FOR_GROUPS)
+        log.debug('LDAP search attributes: %s', search_attributes)
 
         search_success = await asyncio.to_thread(
             connection_app.search,
@@ -538,30 +568,30 @@ async def ldap_auth(
         user_groups = []
         if ENABLE_LDAP_GROUP_MANAGEMENT and LDAP_ATTRIBUTE_FOR_GROUPS in entry:
             group_dns = entry[LDAP_ATTRIBUTE_FOR_GROUPS]
-            log.info('LDAP raw group DNs for user %s: %s', username_list, group_dns)
+            log.debug('LDAP raw group DNs for user %s: %s', username_list, group_dns)
 
             if group_dns:
-                log.info('LDAP group_dns original: %s', group_dns)
-                log.info('LDAP group_dns type: %s', type(group_dns))
-                log.info('LDAP group_dns length: %s', len(group_dns))
+                log.debug('LDAP group_dns original: %s', group_dns)
+                log.debug('LDAP group_dns type: %s', type(group_dns))
+                log.debug('LDAP group_dns length: %s', len(group_dns))
 
                 if hasattr(group_dns, 'value'):
                     group_dns = group_dns.value
-                    log.info('Extracted .value property: %s', group_dns)
+                    log.debug('Extracted .value property: %s', group_dns)
                 elif hasattr(group_dns, '__iter__') and not isinstance(group_dns, (str, bytes)):
                     group_dns = list(group_dns)
-                    log.info('Converted to list: %s', group_dns)
+                    log.debug('Converted to list: %s', group_dns)
 
                 if isinstance(group_dns, list):
                     group_dns = [str(item) for item in group_dns]
                 else:
                     group_dns = [str(group_dns)]
 
-                log.info('LDAP group_dns after processing - type: %s, length: %s', type(group_dns), len(group_dns))
+                log.debug('LDAP group_dns after processing - type: %s, length: %s', type(group_dns), len(group_dns))
 
                 for group_idx, group_dn in enumerate(group_dns):
                     group_dn = str(group_dn)
-                    log.info('Processing group DN #%s: %s', group_idx + 1, group_dn)
+                    log.debug('Processing group DN #%s: %s', group_idx + 1, group_dn)
 
                     try:
                         group_cn = extract_group_cn_from_dn(group_dn)
@@ -586,6 +616,7 @@ async def ldap_auth(
                 existing = await Users.get_user_by_email(email, db=db)
                 if existing:
                     await limit_account(existing.id, 'password')
+            # Also needed after binding as the user: the search can match someone else's entry.
             connection_user = Connection(
                 server,
                 user_dn,
@@ -614,7 +645,7 @@ async def ldap_auth(
 
                     # Atomically check if this is the only user *after* the
                     # insert.  Only the single user present should become admin.
-                    if await Users.get_num_users(db=db) == 1:
+                    if await Users.get_num_users(db=db, include_archived=True) == 1:
                         await Users.update_user_role_by_id(user.id, 'admin', db=db)
                         user = await Users.get_user_by_id(user.id, db=db)
 
@@ -642,6 +673,8 @@ async def ldap_auth(
             user = await Auths.authenticate_user_by_email(email, db=db)
 
             if user:
+                if user.archived_at:
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
                 if ENABLE_LDAP_GROUP_MANAGEMENT and user_groups:
                     try:
                         if ENABLE_LDAP_GROUP_CREATION:
@@ -713,6 +746,8 @@ async def signin(
 
         user = await Auths.authenticate_user_by_email(email, db=db)
         if user:
+            if user.archived_at:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ERROR_MESSAGES.ACCESS_PROHIBITED)
             if WEBUI_AUTH_TRUSTED_GROUPS_HEADER:
                 group_names = request.headers.get(WEBUI_AUTH_TRUSTED_GROUPS_HEADER, '').split(',')
                 group_names = [name.strip() for name in group_names if name.strip()]
@@ -770,7 +805,20 @@ async def signin(
             )
             user, auth = authenticated if authenticated else (None, None)
     else:
-        if await signin_rate_limiter.is_limited(request.app.state.redis, form_data.email.lower()):
+        # Repeated wrong passwords from elsewhere must not lock out browsers that already signed in
+        device_claims = decode_token(request.cookies.get('device_cookie', '')) or {}
+        device_auth = (
+            await Auths.get_auth_by_id(device_claims['id'], db=db)
+            if device_claims.get('typ') == 'device_cookie'
+            else None
+        )
+        is_known_device = (
+            device_auth is not None
+            and device_auth.email == form_data.email.lower()
+            and device_auth.session_stamp == device_claims.get('session_stamp')
+        )
+        rate_limit_key = 'device_cookie:' + device_claims['jti'] if is_known_device else form_data.email.lower()
+        if await signin_rate_limiter.is_limited(request.app.state.redis, rate_limit_key):
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=ERROR_MESSAGES.RATE_LIMIT_EXCEEDED,
@@ -779,7 +827,7 @@ async def signin(
         if (await get_mfa_config()).ENABLE_MFA:
             existing = await Users.get_user_by_email(form_data.email.lower(), db=db)
             if existing:
-                await limit_account(existing.id, 'password')
+                await limit_account(existing.id, rate_limit_key if is_known_device else 'password')
 
         authenticated = await Auths.authenticate_user(
             form_data.email.lower(),
@@ -832,7 +880,7 @@ async def signup_handler(
 
     # Atomically check if this is the only user *after* the insert.
     # Only the single user present at this point should become admin.
-    if await Users.get_num_users(db=db) == 1:
+    if await Users.get_num_users(db=db, include_archived=True) == 1:
         await Users.update_user_role_by_id(user.id, 'admin', db=db)
         user = await Users.get_user_by_id(user.id, db=db)
         await Config.upsert({'ui.enable_signup': False})
@@ -897,7 +945,7 @@ async def signup(
         )
         await publish_event(
             request,
-            EVENTS.AUTH_SIGNUP,
+            EVENTS.AUTH_SIGNED_UP,
             actor=user,
             subject_id=user.id,
             subject_type='user',
@@ -943,7 +991,7 @@ async def signout(request: Request, response: Response, db: AsyncSession = Depen
         await invalidate_token(request, token)
         await publish_event(
             request,
-            EVENTS.AUTH_LOGOUT,
+            EVENTS.AUTH_LOGGED_OUT,
             actor=actor,
             subject_id=actor.id if actor else None,
             subject_type='user' if actor else None,
@@ -1143,8 +1191,6 @@ async def get_admin_details(
         admin_email = await Config.get('auth.admin.email')
         admin_name = None
 
-        log.info('Admin details - Email: %s, Name: %s', admin_email, admin_name)
-
         if admin_email:
             admin = await Users.get_user_by_email(admin_email, db=db)
             if admin:
@@ -1192,15 +1238,24 @@ class AdminConfig(MfaConfigForm):
     AUTOMATION_MAX_COUNT: int | str | None = None
     AUTOMATION_MIN_INTERVAL: int | str | None = None
     AUTOMATION_MAX_CONCURRENT: int | None = Field(default=None, gt=0)
+    AUTOMATION_CODE_TIMEOUT: int | None = Field(default=None, gt=0)
     ENABLE_AUTOMATIONS: bool
     ENABLE_AUTOMATION_WEBHOOKS: bool = True
     ENABLE_CHANNELS: bool
+    ENABLE_TEAMS: bool = False
+    ENABLE_TASKS: bool = False
+    ENABLE_CANVAS: bool = True
+    ENABLE_ARTIFACTS: bool = True
     ENABLE_COMMENTS: bool = False
     ENABLE_NOTIFICATIONS: bool = True
     ENABLE_ENCRYPTED_CHANNELS: bool = False
     ENABLE_APPS: bool = False
+    ENABLE_TETHER: bool = True
     CHANNEL_MODEL_RESPONSE_MODE: str = 'thread'
     ENABLE_CALENDAR: bool
+    ENABLE_CALENDAR_SUBSCRIPTIONS: bool = True
+    ENABLE_CALENDAR_PUBLISHING: bool = True
+    ENABLE_CALENDAR_CALDAV: bool = True
     ENABLE_MEMORIES: bool
     ENABLE_MEMORY_SYSTEM_CONTEXT: bool
     ENABLE_SKILL_LAZY_LOADING: bool = False
@@ -1208,6 +1263,8 @@ class AdminConfig(MfaConfigForm):
     SKILL_PREVIEW_MAX_CHARS: int | None = Field(default=None, gt=0, strict=True)
     VIEW_CHAT_MAX_CHARS: int | None = Field(default=None, gt=0, strict=True)
     TOOL_OUTPUT_MAX_CHARS: int | None = Field(default=None, gt=0, strict=True)
+    ENABLE_TOOL_SANDBOX: bool = False
+    TOOL_SANDBOX_ENGINE: str = 'monty'
     ENABLE_NOTES: bool
     ENABLE_USER_WEBHOOKS: bool
     ENABLE_USER_STATUS: bool
@@ -1218,6 +1275,12 @@ class AdminConfig(MfaConfigForm):
     PENDING_USER_OVERLAY_CONTENT: str | None = None
     RESPONSE_WATERMARK: str | None = None
     CHAT_DISCLAIMER: str | None = None  # CUSTOM
+
+    @field_validator('AUTOMATION_MAX_CONCURRENT', mode='before')
+    @classmethod
+    def empty_is_unset(cls, value):
+        # Older saves stored no limit as '', which the settings page sends back unchanged.
+        return None if value == '' else value
 
     @field_validator('I18N')
     @classmethod
@@ -1238,7 +1301,7 @@ class AdminConfig(MfaConfigForm):
                 if not key.strip() or key in unsafe_keys:
                     raise ValueError(f'Invalid translation key: {key}')
                 if text.strip():
-                    if placeholders(key) != placeholders(text):
+                    if placeholders(key) and placeholders(key) != placeholders(text):
                         raise ValueError(f'Interpolation placeholders do not match: {locale}: {key}')
                     translations[key] = text
             if translations:
@@ -1262,6 +1325,8 @@ async def update_admin_config(request: Request, form_data: AdminConfig, user=Dep
         updates.pop('notifications.enable', None)
     if 'ENABLE_APPS' not in form_data.model_fields_set:
         updates.pop('apps.enable', None)
+    if 'ENABLE_TETHER' not in form_data.model_fields_set:
+        updates.pop('tether.enable', None)
     if 'I18N' not in form_data.model_fields_set:
         updates.pop('ui.i18n', None)
     if 'ENABLE_SKILL_LAZY_LOADING' not in form_data.model_fields_set:
@@ -1274,12 +1339,19 @@ async def update_admin_config(request: Request, form_data: AdminConfig, user=Dep
         updates.pop('chats.view_max_chars', None)
     if 'TOOL_OUTPUT_MAX_CHARS' not in form_data.model_fields_set:
         updates.pop('tools.output_max_chars', None)
+    if 'ENABLE_TOOL_SANDBOX' not in form_data.model_fields_set:
+        updates.pop('tools.sandbox.enable', None)
+    if 'TOOL_SANDBOX_ENGINE' not in form_data.model_fields_set or form_data.TOOL_SANDBOX_ENGINE not in ['monty']:
+        updates.pop('tools.sandbox.engine', None)
     updates['ui.default_interface_settings'] = form_data.DEFAULT_INTERFACE_SETTINGS or {}
     updates['folders.max_file_count'] = int(form_data.FOLDER_MAX_FILE_COUNT) if form_data.FOLDER_MAX_FILE_COUNT else ''
     updates['automations.max_count'] = int(form_data.AUTOMATION_MAX_COUNT) if form_data.AUTOMATION_MAX_COUNT else ''
     updates['automations.min_interval'] = (
         int(form_data.AUTOMATION_MIN_INTERVAL) if form_data.AUTOMATION_MIN_INTERVAL else ''
     )
+    # Code runs always need a limit, so an empty field keeps the current one.
+    if form_data.AUTOMATION_CODE_TIMEOUT is None:
+        updates.pop('automations.code_timeout', None)
     if 'AUTOMATION_MAX_CONCURRENT' not in form_data.model_fields_set:
         updates.pop('automations.max_concurrent', None)
 
@@ -1578,7 +1650,7 @@ async def delete_api_key(
 @router.get('/api_key', response_model=ApiKey)
 async def get_api_key(request: Request, user=Depends(get_current_user), db: AsyncSession = Depends(get_async_session)):
     await _check_api_key_permission(request, user, db)
-    api_key = await Users.get_user_api_key_by_id(user.id, db=db)
+    api_key = await Users.get_user_api_key_hint_by_id(user.id, db=db)
     if api_key:
         return {
             'api_key': api_key,
@@ -1741,9 +1813,15 @@ async def token_exchange(
     if not user and await Config.get('oauth.merge_accounts_by_email'):
         # Try to find by email if merge is enabled
         user = await Users.get_user_by_email(email, db=db)
-        if user:
+        if user and not user.archived_at:
             # Link the OAuth sub to this user
             user = await Users.update_user_oauth_by_id(user.id, provider, sub, db=db) or user
+
+    if user and user.archived_at:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ERROR_MESSAGES.ACCESS_PROHIBITED,
+        )
 
     if user:
         provider_oauth = (user.oauth or {}).get(provider) if isinstance(user.oauth, dict) else None

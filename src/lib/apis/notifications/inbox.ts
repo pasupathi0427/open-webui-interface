@@ -61,6 +61,7 @@ export async function inboxRequest<T>(path: string, method = 'GET'): Promise<T> 
 // t('Upcoming event')
 // t('Automation failed')
 // t('Automation finished')
+// t('{{name}} assigned you a task')
 // t('Announcement')
 export const inboxLabels: Record<string, string> = {
 	'comment.created': '{{name}} commented',
@@ -69,8 +70,9 @@ export const inboxLabels: Record<string, string> = {
 	'channel.mentioned': '{{name}} mentioned you',
 	'chat.mentioned': '{{modelName}} mentioned you',
 	'channel.replied': '{{name}} replied',
-	'calendar.alert': 'Upcoming event',
+	'calendar.alert_triggered': 'Upcoming event',
 	'automation.run_failed': 'Automation failed',
 	'automation.run_completed': 'Automation finished', // CUSTOM: "Notify me" automations
+	'task.assigned': '{{name}} assigned you a task',
 	'system.announcement': 'Announcement'
 };

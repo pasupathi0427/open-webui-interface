@@ -115,6 +115,8 @@ export type MachineFeatures = {
 	desktop?: boolean;
 	git?: boolean;
 	events?: boolean;
+	/** File search can list the newest first. */
+	search_sort?: boolean;
 };
 
 // Missing flags mean unsupported; never probe a new endpoint on an older server.
@@ -248,9 +250,9 @@ export const machineHeaders = (
 	if (!get(config)?.features?.enable_tool_servers) throw new Error('Tool servers are disabled');
 	return {
 		Authorization: `Bearer ${target.key.trim()}`,
-		...(target.context.userId ? { 'X-Terminal-User-Id': target.context.userId } : {}),
+		...(target.context.userId ? { 'X-Machine-User-Id': target.context.userId } : {}),
 		...(target.context.chatId ? { 'X-Session-Id': target.context.chatId } : {}),
-		...(target.context.modelId ? { 'X-Terminal-Model-Id': target.context.modelId } : {})
+		...(target.context.modelId ? { 'X-Machine-Model-Id': target.context.modelId } : {})
 	};
 };
 
@@ -292,6 +294,23 @@ export const getMachines = async (token: string): Promise<MachineServer[]> => {
 	return res.json().catch(() => []);
 };
 
+export type AccessPrincipal = { principal_type: 'user' | 'group'; principal_id: string };
+
+/** The given users and groups that cannot use a machine. */
+export const checkMachineAccess = async (
+	token: string,
+	machineId: string,
+	principals: AccessPrincipal[]
+): Promise<AccessPrincipal[]> => {
+	const res = await fetch(`${WEBUI_API_BASE_URL}/machines/access/check`, {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+		body: JSON.stringify({ machine_id: machineId, principals })
+	});
+	if (!res.ok) throw (await res.json().catch(() => null))?.detail ?? res.statusText;
+	return (await res.json()).principals_without_access ?? [];
+};
+
 export const getCwd = async (target: MachineTarget): Promise<MachineCwd | null> => {
 	const url = `${target.baseUrl.replace(/\/$/, '')}/files/cwd`;
 	const headers: Record<string, string> = machineHeaders(target);
@@ -325,6 +344,30 @@ export const listFiles = async (
 			return null;
 		});
 	return res?.entries ? { entries: res.entries, writable: res.writable } : null;
+};
+
+/** The files changed last anywhere in the directory. A machine that can't sort its search gives what is directly in it. */
+export const getRecentFiles = async (
+	target: MachineTarget,
+	directory: string,
+	limit: number
+): Promise<MachineFileSearchResult[]> => {
+	if ((await getMachineFeatures(target)).search_sort) {
+		const params = new URLSearchParams({
+			path: directory,
+			type: 'file',
+			sort: 'modified',
+			limit: String(limit)
+		});
+		return machineRequest<MachineFileSearchResponse>(target, `/files/search?${params}`)
+			.then(({ results }) => results)
+			.catch(() => []);
+	}
+	return ((await listFiles(target, directory))?.entries ?? [])
+		.filter((entry) => !entry.name.startsWith('.'))
+		.sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
+		.slice(0, limit)
+		.map((entry) => ({ ...entry, path: `${directory.replace(/[\\/]+$/, '')}/${entry.name}` }));
 };
 
 export const searchFiles = async (

@@ -6,6 +6,7 @@
 
 	import AccessControl from '$lib/components/workspace/common/AccessControl.svelte';
 	import Modal from '$lib/components/common/Modal.svelte';
+	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
 	import Switch from '$lib/components/common/Switch.svelte';
 	import Tooltip from '$lib/components/common/Tooltip.svelte';
@@ -67,6 +68,7 @@
 
 	let testing = false;
 	let verifying = false;
+	let endpointInput: HTMLInputElement;
 	// Stores the connection can search, offered as suggestions for the Vector Store ID.
 	let storeOptions: { id: string; name: string }[] = [];
 	// A text-search knowledge base can cover several stores; results are merged.
@@ -74,12 +76,14 @@
 	let storeIdInput = '';
 	// Save a connection whose stores are listed as knowledge bases, live, instead of one knowledge base.
 	let listStores = false;
+	let showAdvanced = false;
 	let creating = false;
 	let showSourceModal = false;
 	let connections: ExternalKnowledgeConnection[] = [];
 	let items: ExternalKnowledgeItem[] = [];
 	let editingItem: ExternalKnowledgeItem | null = null;
 	let editingConnection: ExternalKnowledgeConnection | null = null;
+	let showDeleteConfirm = false;
 	let accessGrants: any[] = [];
 	let testResult: {
 		documents?: string[];
@@ -102,6 +106,7 @@
 		documentIdField: 'id',
 		tableName: 'document_chunk',
 		collectionField: 'collection_name',
+		rerank: false,
 		testQuery: ''
 	};
 
@@ -153,6 +158,7 @@
 			timeout: 30,
 			dbName: '',
 			sourceName: '',
+			rerank: false,
 			testQuery: '',
 			...schemaDefaults(DEFAULT_PROVIDER)
 		};
@@ -162,6 +168,7 @@
 		storeIds = [];
 		storeIdInput = '';
 		listStores = false;
+		showAdvanced = false;
 		editingItem = null;
 		editingConnection = null;
 	};
@@ -175,10 +182,12 @@
 			name: connection.name ?? '',
 			provider: connection.provider,
 			endpoint: connection.endpoint ?? '',
-			timeout: connection.config?.timeout ?? 30
+			timeout: connection.config?.timeout ?? 30,
+			rerank: connection.config?.rerank === true
 		};
 		storeIds = connection.config?.store_ids ?? [];
 		accessGrants = structuredClone(connection.config?.access_grants ?? []);
+		showAdvanced = sourceForm.rerank;
 		showSourceModal = true;
 	};
 
@@ -210,6 +219,7 @@
 			timeout: connection.config?.timeout ?? 30,
 			dbName: connection.config?.db_name ?? '',
 			sourceName: source?.name ?? '',
+			rerank: connection.config?.rerank === true,
 			testQuery: '',
 			contentField: sourceConfig.content_field ?? defaults.contentField,
 			vectorField: sourceConfig.vector_field ?? defaults.vectorField,
@@ -225,6 +235,7 @@
 					.map((id: string) => id.trim())
 					.filter(Boolean);
 		accessGrants = structuredClone(item.access_grants ?? []);
+		showAdvanced = sourceForm.rerank;
 		showSourceModal = true;
 	};
 
@@ -289,6 +300,7 @@
 						: {},
 		config: {
 			timeout: Number(sourceForm.timeout) || 30,
+			rerank: sourceForm.rerank,
 			...(sourceForm.provider === 'milvus' && sourceForm.dbName
 				? { db_name: sourceForm.dbName }
 				: {})
@@ -355,10 +367,7 @@
 
 	// Checks the endpoint and key by listing the stores, which then fill the Vector Store ID suggestions.
 	const verifyConnection = async () => {
-		if (!sourceForm.endpoint.trim()) {
-			toast.error($i18n.t('Fill the required fields first.'));
-			return;
-		}
+		if (!endpointInput.reportValidity()) return;
 
 		verifying = true;
 		if (await loadStoreOptions()) {
@@ -387,6 +396,13 @@
 	const testSource = async () => {
 		addStoreIds(storeIdInput);
 		if (!testFormIsValid()) {
+			const invalid = endpointInput.form?.querySelector<HTMLInputElement>(
+				'input:required:invalid:not(#external-source-name)'
+			);
+			if (invalid) {
+				invalid.reportValidity();
+				return;
+			}
 			toast.error($i18n.t('Fill the source fields and test query first.'));
 			return;
 		}
@@ -585,7 +601,7 @@
 		: $i18n.t('Add Knowledge Connection')}
 	bind:show={showSourceModal}
 	size="sm"
-	className="bg-base-0 dark:bg-base-900 rounded-4xl"
+	className="bg-base-0 dark:bg-base-900 rounded-3xl"
 >
 	<div>
 		<div class="flex justify-between dark:text-base-100 px-4 pt-3 pb-1">
@@ -683,6 +699,8 @@
 								<div class="flex flex-1 items-center">
 									<input
 										id="external-source-endpoint"
+										bind:this={endpointInput}
+										pattern=".*\S.*"
 										class="w-full flex-1 text-sm bg-transparent outline-hidden placeholder:text-base-300 dark:placeholder:text-base-700"
 										bind:value={sourceForm.endpoint}
 										on:input={markUntested}
@@ -693,7 +711,7 @@
 									{#if textSearch}
 										<Tooltip
 											content={$i18n.t('Verify Connection')}
-											className="shrink-0 flex items-center mr-1"
+											className="shrink-0 flex items-center me-1"
 										>
 											<button
 												class="self-center p-1 bg-transparent hover:bg-base-50/70 dark:hover:bg-base-850/50 rounded-lg transition"
@@ -838,8 +856,10 @@
 										id="external-source-collection"
 										class="w-full text-sm bg-transparent outline-hidden placeholder:text-base-300 dark:placeholder:text-base-700"
 										bind:value={storeIdInput}
+										required={!connectionMode && !storeIds.length}
 										on:change={() => addStoreIds(storeIdInput)}
 										on:keydown={(e) => {
+											if (e.isComposing || e.keyCode === 229) return;
 											if (e.key === 'Enter' || e.key === ',') {
 												e.preventDefault();
 												addStoreIds(storeIdInput);
@@ -1015,7 +1035,7 @@
 
 										<Tooltip
 											content={textSearch ? $i18n.t('Test') : $i18n.t('Verify Connection')}
-											className="shrink-0 flex items-center mr-1"
+											className="shrink-0 flex items-center me-1"
 										>
 											<button
 												class="self-center p-1 bg-transparent hover:bg-base-50/70 dark:hover:bg-base-850/50 rounded-lg transition"
@@ -1059,9 +1079,57 @@
 							</div>
 						{/if}
 
+						<div class="flex items-center justify-between">
+							<button
+								type="button"
+								class="flex items-center gap-1 text-xs text-base-500 dark:text-base-400 hover:text-base-700 dark:hover:text-base-200 transition mt-2"
+								aria-expanded={showAdvanced}
+								on:click={() => (showAdvanced = !showAdvanced)}
+							>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									viewBox="0 0 20 20"
+									fill="currentColor"
+									class="w-3 h-3 transition-transform {showAdvanced ? 'rotate-90' : ''}"
+								>
+									<path
+										fill-rule="evenodd"
+										d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z"
+										clip-rule="evenodd"
+									/>
+								</svg>
+								{$i18n.t('Advanced')}
+							</button>
+						</div>
+
+						{#if showAdvanced}
+							<div class="flex items-center justify-between gap-3 mt-2">
+								<Tooltip
+									content={$i18n.t(
+										'Rescore results with the reranking model from Documents settings and drop those below the relevance threshold.'
+									)}
+									placement="top-start"
+									className="w-fit"
+								>
+									<label
+										for="external-source-rerank"
+										class="text-xs text-base-500 underline decoration-dotted decoration-base-400/70 underline-offset-4 dark:decoration-base-500 cursor-help"
+										>{$i18n.t('Rerank results')}</label
+									>
+								</Tooltip>
+								<Switch
+									id="external-source-rerank"
+									ariaLabel={$i18n.t('Rerank results')}
+									bind:state={sourceForm.rerank}
+									on:change={markUntested}
+								/>
+							</div>
+						{/if}
+
 						<hr class="border-base-100/50 dark:border-base-700/10 my-2.5 w-full" />
 
 						<AccessControl
+							allowTeams={false}
 							bind:accessGrants
 							accessRoles={['read']}
 							share={true}
@@ -1092,7 +1160,7 @@
 								<button
 									class="text-xs text-base-500 hover:text-red-600 dark:hover:text-red-400 transition"
 									type="button"
-									on:click={deleteConnection}
+									on:click={() => (showDeleteConfirm = true)}
 								>
 									{$i18n.t('Delete')}
 								</button>
@@ -1118,6 +1186,13 @@
 		</div>
 	</div>
 </Modal>
+
+<ConfirmDialog
+	bind:show={showDeleteConfirm}
+	message={$i18n.t('Delete this connection?')}
+	confirmLabel={$i18n.t('Delete')}
+	on:confirm={deleteConnection}
+/>
 
 <div class="flex w-full flex-col justify-between text-xs">
 	<div class="mb-2 flex items-center justify-between">
@@ -1165,7 +1240,7 @@
 						<button
 							type="button"
 							on:click={() => openEditConnection(connection)}
-							class="text-left cursor-pointer text-base-600 dark:text-base-400 transition-colors duration-150 group-hover/setting-row:text-base-900 dark:group-hover/setting-row:text-white"
+							class="text-start cursor-pointer text-base-800 dark:text-base-200 transition-colors duration-150 group-hover/setting-row:text-base-900 dark:group-hover/setting-row:text-white"
 							>{connection.name}</button
 						>
 						{' '}
@@ -1224,7 +1299,7 @@
 									type="button"
 									disabled={!connection}
 									on:click={() => openEditSource(item)}
-									class="text-left cursor-pointer disabled:cursor-default text-base-600 dark:text-base-400 transition-colors duration-150 group-hover/setting-row:text-base-900 group-focus-within/setting-row:text-base-900 dark:group-hover/setting-row:text-white dark:group-focus-within/setting-row:text-white"
+									class="text-start cursor-pointer disabled:cursor-default text-base-800 dark:text-base-200 transition-colors duration-150 group-hover/setting-row:text-base-900 group-focus-within/setting-row:text-base-900 dark:group-hover/setting-row:text-white dark:group-focus-within/setting-row:text-white"
 									>{item.name}</button
 								>
 								{' '}
@@ -1270,7 +1345,7 @@
 	</div>
 
 	{#if items.length === 0 && !connections.some(hasStoreIds)}
-		<div class="text-[0.6875rem] text-base-400 dark:text-base-600">
+		<div class="text-[0.6875rem] text-base-500 dark:text-base-400">
 			{$i18n.t('No external knowledge sources configured.')}
 		</div>
 	{/if}

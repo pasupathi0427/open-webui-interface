@@ -41,7 +41,7 @@ def resolve(monkeypatch, model, messages):
         return model
 
     monkeypatch.setattr(router_models, 'get_router_model', get_router_model)
-    return asyncio.run(router_models.resolve_router_model('hr-router', {'messages': messages}, None))
+    return asyncio.run(router_models.resolve_router_model(None, 'hr-router', {'messages': messages}, None))
 
 
 @pytest.mark.parametrize(

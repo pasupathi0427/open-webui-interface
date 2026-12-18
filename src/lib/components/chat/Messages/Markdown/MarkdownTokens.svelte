@@ -74,6 +74,7 @@
 
 	export let onTaskClick: Function = () => {};
 	export let onSourceClick: Function = () => {};
+	export let onOpenPath: ((path: string) => void) | null = null;
 	export let onToolCallResolved: Function = () => {};
 
 	const taskId = `task-${uuidv4()}`;
@@ -106,6 +107,8 @@
 		};
 
 		for (const token of tokenList) {
+			// List items render their own task checkbox.
+			if (token.type === 'checkbox') continue;
 			if (
 				token.type === 'details' &&
 				token.attributes?.type === 'tool_calls' &&
@@ -159,7 +162,7 @@
 
 	$: detailButtonClassName = `py-0.5 ${
 		compactPreview ? 'text-xs' : 'text-[0.90625rem]'
-	} text-base-500 hover:text-base-700 dark:hover:text-base-300 transition`;
+	} text-base-400 dark:text-base-500 hover:text-base-500 dark:hover:text-base-400 transition`;
 
 	$: displayTokens = getDisplayTokens(tokens);
 	$: renderHtml = tokens.some((token) => token.type === 'html') ? markdown?.renderHtml : undefined;
@@ -168,20 +171,15 @@
 		(displayTokens[0]?.type === 'paragraph' || displayTokens[0]?.type === 'text');
 
 	const exportTableToCSVHandler = (token, tokenIdx = 0) => {
-		// Extract header row text, decode HTML entities, and escape for CSV.
-		const header = token.header.map(
-			(headerCell) => `"${decode(headerCell.text).replace(/"/g, '""')}"`
-		);
+		// Decode HTML entities outside code spans, escape double quotes, wrap in double quotes.
+		const csvCell = (cell) =>
+			`"${cell.tokens
+				.map((token) => (token.type === 'codespan' ? token.text : decode(token.text)))
+				.join('')
+				.replace(/"/g, '""')}"`;
 
-		// Create an array for rows that will hold the mapped cell text.
-		const rows = token.rows.map((row) =>
-			row.map((cell) => {
-				// Map tokens into a single text
-				const cellContent = cell.tokens.map((token) => token.text).join('');
-				// Decode HTML entities and escape double quotes, wrap in double quotes
-				return `"${decode(cellContent).replace(/"/g, '""')}"`;
-			})
-		);
+		const header = token.header.map(csvCell);
+		const rows = token.rows.map((row) => row.map(csvCell));
 
 		// Combine header and rows
 		const csvData = [header, ...rows];
@@ -206,7 +204,7 @@
 {/if}
 {#each renderHtml ? [] : displayTokens as token, tokenIdx (tokenIdx)}
 	{#if token.type === 'hr'}
-		<hr class="border-base-50 dark:border-base-850/30" />
+		<hr class="border-base-100/30 dark:border-base-850/30" />
 	{:else if token.type === 'heading'}
 		<svelte:element this={headerComponent(token.depth)} dir="auto">
 			<MarkdownInlineTokens
@@ -215,6 +213,7 @@
 				{done}
 				{sourceIds}
 				{onSourceClick}
+				{onOpenPath}
 			/>
 		</svelte:element>
 	{:else if token.type === 'code'}
@@ -273,6 +272,7 @@
 												{done}
 												{sourceIds}
 												{onSourceClick}
+												{onOpenPath}
 											/>
 										</div>
 									</div>
@@ -299,6 +299,7 @@
 												{done}
 												{sourceIds}
 												{onSourceClick}
+												{onOpenPath}
 											/>
 										</div>
 									</td>
@@ -312,7 +313,7 @@
 			<!-- CUSTOM: the last header cell leaves room for these buttons (pr-14); the
 				 background covers headers that scroll under them on wide tables. -->
 			<div
-				class=" absolute top-1 right-1.5 z-20 hover-reveal flex gap-0.5 rounded-lg bg-base-0/90 dark:bg-base-900/90 backdrop-blur-sm"
+				class=" absolute top-1 end-1.5 z-20 hover-reveal flex gap-0.5 rounded-lg bg-base-0/90 dark:bg-base-900/90 backdrop-blur-sm"
 			>
 				<Tooltip content={$i18n.t('Copy')}>
 					<button
@@ -362,6 +363,7 @@
 					{onTaskClick}
 					{sourceIds}
 					{onSourceClick}
+					{onOpenPath}
 					{onToolCallResolved}
 				/>
 			</blockquote>
@@ -412,6 +414,7 @@
 							{onTaskClick}
 							{sourceIds}
 							{onSourceClick}
+							{onOpenPath}
 						/>
 					</li>
 				{/each}
@@ -461,6 +464,7 @@
 									{onTaskClick}
 									{sourceIds}
 									{onSourceClick}
+									{onOpenPath}
 								/>
 							</div>
 						{:else}
@@ -480,6 +484,7 @@
 								{onTaskClick}
 								{sourceIds}
 								{onSourceClick}
+								{onOpenPath}
 							/>
 						{/if}
 					</li>
@@ -541,6 +546,7 @@
 									{onTaskClick}
 									{sourceIds}
 									{onSourceClick}
+									{onOpenPath}
 								/>
 							</div>
 						</Collapsible>
@@ -603,6 +609,7 @@
 						{onTaskClick}
 						{sourceIds}
 						{onSourceClick}
+						{onOpenPath}
 					/>
 				</div>
 			</Collapsible>
@@ -642,6 +649,7 @@
 					{done}
 					{sourceIds}
 					{onSourceClick}
+					{onOpenPath}
 				/>
 			</span>
 		{:else}
@@ -652,6 +660,7 @@
 					{done}
 					{sourceIds}
 					{onSourceClick}
+					{onOpenPath}
 				/>
 			</p>
 		{/if}
@@ -665,6 +674,7 @@
 						{done}
 						{sourceIds}
 						{onSourceClick}
+						{onOpenPath}
 					/>
 				{:else}
 					{unescapeHtml(token.text)}
@@ -677,6 +687,7 @@
 				{done}
 				{sourceIds}
 				{onSourceClick}
+				{onOpenPath}
 			/>
 		{:else}
 			{unescapeHtml(token.text)}
@@ -737,6 +748,10 @@
 	input.task-checkbox:checked ~ .task-content > :global(p) {
 		opacity: 0.55;
 		text-decoration-line: line-through;
+	}
+	:global(:where(html.high-contrast)) input.task-checkbox:checked ~ :global(p),
+	:global(:where(html.high-contrast)) input.task-checkbox:checked ~ .task-content > :global(p) {
+		opacity: 1;
 	}
 
 	.task-content > :global(p:first-child) {

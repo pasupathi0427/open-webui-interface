@@ -1,13 +1,13 @@
 <script lang="ts">
+	import Spinner from '$lib/components/common/Spinner.svelte'; // CUSTOM: status chip spinner
 	import { decode } from 'html-entities';
 	import { getContext } from 'svelte';
 	import type { Writable } from 'svelte/store';
 	import type { i18n as i18nType } from 'i18next';
-	import { slide } from 'svelte/transition';
+	import { fly, slide } from 'svelte/transition';
 	import { quintOut } from 'svelte/easing';
 
 	import ChevronDown from '$lib/components/icons/ChevronDown.svelte';
-	import Spinner from '$lib/components/common/Spinner.svelte';
 	import Sparkles from '$lib/components/icons/Sparkles.svelte';
 	import Check from '$lib/components/icons/Check.svelte'; // CUSTOM: soft status chip
 	import XMark from '$lib/components/icons/XMark.svelte';
@@ -29,6 +29,7 @@
 			type?: string;
 			name?: string;
 			tool_id?: string;
+			method?: string;
 			display_label?: string;
 			running_label?: string;
 			done?: string;
@@ -168,6 +169,7 @@
 		const listed = count('list');
 		const webSearches = count('web');
 		const fetched = count('fetch');
+		const programs = count('program');
 		const running = new Set(
 			tokens.flatMap((t) =>
 				t?.view &&
@@ -251,6 +253,16 @@
 						? $i18n.t('Fetched 1 page')
 						: $i18n.t('Fetched {{COUNT}} pages', { COUNT: fetched })
 			);
+		if (programs)
+			parts.push(
+				running.has('program')
+					? programs === 1
+						? $i18n.t('Running 1 program')
+						: $i18n.t('Running {{COUNT}} programs', { COUNT: programs })
+					: programs === 1
+						? $i18n.t('Ran 1 program')
+						: $i18n.t('Ran {{COUNT}} programs', { COUNT: programs })
+			);
 
 		return parts.join(', ');
 	})();
@@ -310,7 +322,9 @@
 		pendingToolTokens.length === 0 &&
 		codeInterpreterCount === 0 &&
 		toolLabels.some(Boolean)
-			? toolLabels.map((label, index) => label || toolNames[index]).join(', ')
+			? messageDone
+				? toolLabels.map((label, index) => label || toolNames[index]).join(', ')
+				: toolLabels.at(-1) || toolNames.at(-1)
 			: '';
 </script>
 
@@ -320,9 +334,9 @@
 		<div
 			role="button"
 			tabindex="0"
-			class="flex-1 min-w-0 py-0.5 text-left {compactPreview
+			class="flex-1 min-w-0 py-0.5 text-start {compactPreview
 				? 'text-xs'
-				: 'text-[0.90625rem]'} text-base-500 hover:text-base-700 dark:hover:text-base-300 transition cursor-pointer"
+				: 'text-[0.90625rem]'} text-base-400 dark:text-base-500 hover:text-base-500 dark:hover:text-base-400 transition cursor-pointer"
 			aria-label={$i18n.t('Toggle details')}
 			aria-expanded={open}
 			on:click={() => {
@@ -360,26 +374,39 @@
 				{/if}
 
 				<!-- Summary text -->
-				<div class="flex-1 line-clamp-1">
-					{#if groupLabel}
-						<span
-							class="text-base-400 dark:text-base-500 {hasActiveDetails ? 'shimmer' : ''}"
-							title={`${prefixText} ${summaryText}`}>{groupLabel}</span
-						>
-					{:else if actionText}
-						<span class="text-base-500 dark:text-base-400 {hasActiveDetails ? 'shimmer' : ''}"
-							>{actionText}</span
-						>
-						{#if summaryText}
-							<span class="text-base-400 dark:text-base-500">{summaryText}</span>
+				<div class="flex-1 min-w-0 flex items-center gap-1.5">
+					<div class="min-w-0 line-clamp-1">
+						{#if groupLabel}
+							<div class="grid">
+								{#key toolCallCount}
+									<div
+										class="col-start-1 row-start-1 line-clamp-1"
+										in:fly={{ y: '100%', duration: 300, easing: quintOut }}
+										out:fly={{ y: '-100%', duration: 300, easing: quintOut }}
+									>
+										<span
+											class="text-base-400 dark:text-base-500 {hasActiveDetails ? 'shimmer' : ''}"
+											title={`${prefixText} ${summaryText}`}>{groupLabel}</span
+										>
+									</div>
+								{/key}
+							</div>
+						{:else if actionText}
+							<span class="text-base-500 {hasActiveDetails ? 'shimmer' : ''}">{actionText}</span>
+							{#if summaryText}
+								<span class="text-base-400 dark:text-base-500">{summaryText}</span>
+							{/if}
+						{:else}
+							<span class="text-base-500 {hasActiveDetails ? 'shimmer' : ''}">{prefixText}</span>
+							{#if summaryText}
+								<span class="text-base-400 dark:text-base-500">{summaryText}</span>
+							{/if}
 						{/if}
-					{:else}
-						<span class="text-base-600 dark:text-base-300 {hasActiveDetails ? 'shimmer' : ''}"
-							>{prefixText}</span
-						>
-						{#if summaryText}
-							<span class="text-base-400 dark:text-base-500">{summaryText}</span>
-						{/if}
+					</div>
+
+					<!-- Failed or denied -->
+					{#if !hasActiveDetails && (hasRejected || hasError)}
+						<div class="shrink-0"><XMark className="size-4" /></div>
 					{/if}
 				</div>
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount, onDestroy } from 'svelte';
 	import dayjs from 'dayjs';
-	import { refreshInboxCount, setInboxCount } from '$lib/stores/inbox';
+	import { setInboxCount } from '$lib/stores/inbox';
 	import {
 		inboxRequest,
 		inboxLabels,
@@ -80,7 +80,6 @@
 			cursor = result.next_cursor;
 			if (!opened) {
 				setInboxCount(result.count ?? 0);
-				void refreshInboxCount();
 			}
 			opened = true;
 			loaded = true;
@@ -209,9 +208,9 @@
 						{/if}
 					</span>
 					<div class="min-w-0 flex-1">
-						<div class="flex items-start gap-1.5">
+						<div class="flex flex-wrap items-start gap-x-1.5">
 							<span
-								class="min-w-0 flex-1 line-clamp-2 break-words text-xs leading-[1.125rem] text-base-800 dark:text-base-200"
+								class="min-w-0 grow basis-[min-content] line-clamp-2 break-normal break-words text-xs leading-[1.125rem] text-base-800 dark:text-base-200"
 							>
 								{$i18n.t(inboxLabels[item.event_type] ?? 'Notification', {
 									name: item.actor?.name ?? $i18n.t('Unknown User'),

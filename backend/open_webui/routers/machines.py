@@ -15,6 +15,7 @@ import re
 from contextlib import suppress
 from html import escape
 import posixpath
+from typing import Literal
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
 import aiohttp
@@ -24,6 +25,7 @@ from multidict import CIMultiDict
 from open_webui.config import MACHINE_PROXY_HEADERS
 from open_webui.env import AIOHTTP_CLIENT_SESSION_SSL, ENABLE_TOOL_SERVERS
 from open_webui.events import EVENTS, publish_event
+from open_webui.models.auths import Auths
 from open_webui.models.groups import Groups
 from open_webui.routers.templates import router as templates_router
 from open_webui.utils.access_control import has_connection_access
@@ -35,6 +37,7 @@ from open_webui.utils.json_codec import JSONCodec
 from open_webui.utils.machines import MachineError, managed, local as local_machines, ssh as ssh_machines
 from open_webui.utils.machines.managed import describe
 from open_webui.utils.machines import (
+    has_machine_access,
     get_machine_client,
     find_machine_connection,
     machine_headers,
@@ -430,10 +433,7 @@ async def browser_http(request: Request, server_id: str, sid: str, browser_token
             raise HTTPException(400, 'Invalid file path')
         path = f'files/serve/{file_path}'
     else:
-        page_path = _sanitize_proxy_path(path) if path else ''
-        if page_path is None:
-            raise HTTPException(400, 'Invalid path')
-        path = f'browser/view/{sid}/{data["capability"]}/{page_path}'
+        raise HTTPException(403, 'Browser access denied')
     return await _proxy_machine(
         server_id,
         path,
@@ -482,7 +482,7 @@ async def browser_ws(ws: WebSocket, server_id: str, sid: str, browser_token: str
         user, data = await browser_access(server_id, sid, browser_token)
         connection = await find_machine_connection(user, server_id, browser_context(data), request=ws)
         if (
-            kind not in ('ws', 'stream', 'vnc')
+            kind not in ('stream', 'vnc')
             or data.get('resource') == 'files'
             or not ENABLE_TOOL_SERVERS
             or not connection
@@ -555,6 +555,32 @@ async def list_machines(request: Request, user=Depends(get_verified_user)):
     ]
 
 
+class AccessPrincipal(BaseModel):
+    principal_type: Literal['user', 'group']
+    principal_id: str
+
+
+class AccessCheckForm(BaseModel):
+    machine_id: str
+    principals: list[AccessPrincipal] = Field(max_length=256)
+
+
+@router.post('/access/check')
+async def check_machine_access(request: Request, form_data: AccessCheckForm, user=Depends(get_verified_user)):
+    """Return the given users and groups that cannot use a machine the caller can use."""
+    if form_data.machine_id not in {machine['id'] for machine in await list_machines(request, user)}:
+        raise HTTPException(404, 'Machine not found')
+    return {
+        'principals_without_access': [
+            principal
+            for principal in form_data.principals
+            if not await has_machine_access(
+                principal.principal_type, principal.principal_id, form_data.machine_id, user.id
+            )
+        ]
+    }
+
+
 PROXY_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 
 
@@ -573,9 +599,9 @@ async def proxy_machine(
         request,
         user,
         context={
-            'instance_user_id': request.headers.get('x-terminal-user-id'),
+            'instance_user_id': request.headers.get('x-machine-user-id'),
             'chat_id': request.path_params.get('chat_id') or request.headers.get('x-session-id'),
-            'model_id': request.headers.get('x-terminal-model-id'),
+            'model_id': request.headers.get('x-machine-model-id'),
         },
     )
 
@@ -616,6 +642,11 @@ async def _proxy_machine(server_id, path, request, user, *, context, browser_aut
     session_id = context.get('chat_id')
     if session_id:
         headers['X-Session-Id'] = session_id
+    if safe_path == 'api/terminals' and request.method == 'POST':
+        # The terminal tab's shell reaches Open WebUI back through the machine's tunnel, with `owui`.
+        from open_webui.utils.machines.tunnel import get_tunnel
+
+        await get_tunnel(request, user, {**context, 'machine_id': server_id})
     cookies = getattr(request, 'cookies', {}) if connection.get('forward_cookies', False) else {}
     auth_type = connection.get('auth_type', 'bearer')
 
@@ -659,6 +690,17 @@ async def _proxy_machine(server_id, path, request, user, *, context, browser_aut
     if content_type:
         headers['Content-Type'] = content_type
 
+    if (connection.get('template_id') and safe_path == 'files/preview' and request.method == 'POST') or (
+        safe_path.startswith('browser/sessions') and request.method in ('GET', 'POST', 'PATCH')
+    ):
+        if getattr(request.state, 'auth_type', None) == 'jwt':
+            session_stamp = request.state.claims.get('session_stamp')
+        else:
+            auth = await Auths.get_auth_by_id(user.id)
+            if auth is None:
+                return JSONResponse({'error': 'Invalid token'}, status_code=401)
+            session_stamp = auth.session_stamp
+
     if connection.get('template_id') and safe_path == 'files/preview' and request.method == 'POST':
         browser_token = create_browser_token(
             server_id,
@@ -669,6 +711,7 @@ async def _proxy_machine(server_id, path, request, user, *, context, browser_aut
             headers,
             cookies,
             resource='files',
+            session_stamp=session_stamp,
         )
         base = request.url.path.removesuffix('/files/preview')
         return {'url': f'{base}/browser/view/files/{quote(browser_token, safe="")}/'}
@@ -752,6 +795,7 @@ async def _proxy_machine(server_id, path, request, user, *, context, browser_aut
                     browser_session,
                     headers,
                     cookies,
+                    session_stamp=session_stamp,
                 )
                 response_body = json.dumps(browser_session).encode()
         if port_prefix and 'text/html' in upstream_content_type:

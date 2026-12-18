@@ -28,6 +28,10 @@ export const DEFAULT_PERMISSIONS = {
 		public_skills: false,
 		notes: false,
 		public_notes: false,
+		canvas: false,
+		public_canvas: false,
+		artifacts: false,
+		public_artifacts: false,
 		folders: false,
 		automations: false,
 		public_chats: false,
@@ -36,7 +40,8 @@ export const DEFAULT_PERMISSIONS = {
 	},
 	access_grants: {
 		allow_users: true,
-		allow_groups: true
+		allow_groups: true,
+		allow_teams: true
 	},
 	chat: {
 		controls: true,
@@ -66,8 +71,11 @@ export const DEFAULT_PERMISSIONS = {
 	features: {
 		api_keys: false,
 		notes: true,
+		canvas: true,
+		artifacts: true,
 		channels: true,
 		encrypted_channels: false,
+		teams: false,
 		folders: true,
 		web_search: true,
 		image_generation: true,
@@ -77,7 +85,8 @@ export const DEFAULT_PERMISSIONS = {
 		subagents: true,
 		automations: false,
 		calendar: true,
-		webhooks: false
+		webhooks: false,
+		tether: true
 	},
 	settings: {
 		interface: true

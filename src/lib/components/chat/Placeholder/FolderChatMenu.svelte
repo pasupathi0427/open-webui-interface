@@ -30,6 +30,9 @@
 
 	let showShare = false;
 	let showDelete = false;
+	// One menu per row, so the dialogs mount on first use.
+	let shareMounted = false;
+	let deleteMounted = false;
 	let busy = false;
 
 	// Same actions as the sidebar chat item, refreshing this view and the sidebar after each.
@@ -82,7 +85,7 @@
 
 	const remove = () => run(() => deleteChatById(localStorage.token, chat.id), true);
 
-	const move = (id: string, folderId: string) =>
+	const move = (id: string, folderId: string | null) =>
 		run(async () => {
 			const res = await updateChatFolderIdById(localStorage.token, id, folderId);
 			if (res) {
@@ -100,23 +103,36 @@
 		});
 </script>
 
-<ShareChatModal bind:show={showShare} chatId={chat.id} />
+{#if shareMounted}
+	<ShareChatModal bind:show={showShare} chatId={chat.id} />
+{/if}
 
-<DeleteConfirmDialog bind:show={showDelete} title={$i18n.t('Delete chat?')} on:confirm={remove}>
-	<div class="flex-1 line-clamp-3 text-sm text-base-500">
-		{$i18n.t('This will delete')} <span class="font-normal">{chat.title}</span>.
-	</div>
-</DeleteConfirmDialog>
+{#if deleteMounted}
+	<DeleteConfirmDialog bind:show={showDelete} title={$i18n.t('Delete chat?')} on:confirm={remove}>
+		<div class="flex-1 line-clamp-3 text-sm text-base-500">
+			{$i18n.t('This will delete')} <span class="font-normal">{chat.title}</span>.
+		</div>
+	</DeleteConfirmDialog>
+{/if}
 
 <ChatMenu
 	readonly={chat.user_id !== $user?.id}
 	chatId={chat.id}
+	inFolder={true}
 	cloneChatHandler={clone}
-	shareHandler={() => (showShare = true)}
+	shareHandler={async () => {
+		shareMounted = true;
+		await tick();
+		showShare = true;
+	}}
 	moveChatHandler={move}
 	archiveChatHandler={archive}
 	renameHandler={onRename}
-	deleteHandler={() => (showDelete = true)}
+	deleteHandler={async () => {
+		deleteMounted = true;
+		await tick();
+		showDelete = true;
+	}}
 	markUnreadHandler={markUnread}
 	onOpen={() => (open = true)}
 	onClose={() => (open = false)}
@@ -124,7 +140,7 @@
 >
 	<button
 		type="button"
-		aria-label={$i18n.t('Chat Menu')}
+		aria-label={$i18n.t('More')}
 		class="flex size-5 items-center justify-center rounded-md text-base-400 transition hover:text-base-700 dark:text-base-500 dark:hover:text-base-0"
 		disabled={busy}
 	>

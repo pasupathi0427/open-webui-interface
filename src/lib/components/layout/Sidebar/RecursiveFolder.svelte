@@ -3,9 +3,16 @@
 	// Drag data can't be read until the drop
 	/** @type {string | null} */
 	let draggedFolderId = null;
+	/** A section of the folder list being dragged; it lands beside top-level folders. */
+	/** @type {string | null} */
+	let draggedSectionId = null;
+	export const getDraggedSectionId = () => draggedSectionId;
+	/** @param {string | null} id */
+	export const setDraggedSectionId = (id) => (draggedSectionId = id);
 </script>
 
 <script>
+	import FolderTaskCount from '$lib/components/tasks/FolderTaskCount.svelte';
 	import { getContext, createEventDispatcher, onMount, onDestroy, tick } from 'svelte';
 
 	const i18n = getContext('i18n');
@@ -26,6 +33,7 @@
 		chatId,
 		chatTabRequest,
 		config,
+		machines,
 		mobile,
 		selectedFolder,
 		settings,
@@ -46,7 +54,7 @@
 	} from '$lib/stores/folderStates';
 	import { pendingChatRequest } from '$lib/stores/chatCache';
 	import { refreshFolderChatLists } from '$lib/stores/chatList';
-	import { sortFolders } from '$lib/utils/folders';
+	import { hasDirectory, sortFolders } from '$lib/utils/folders';
 	import { updateNoteFolderIdById } from '$lib/apis/notes';
 	import { createNoteHandler } from '$lib/components/notes/utils';
 	import dayjs from '$lib/dayjs';
@@ -72,6 +80,8 @@
 	import DragGhost from '$lib/components/common/DragGhost.svelte';
 
 	import FolderIcon from '$lib/components/icons/Folder.svelte';
+	import Shared from './icons/Shared.svelte';
+	import Tooltip from '$lib/components/common/Tooltip.svelte';
 	import MoreHorizontal from './icons/MoreHorizontal.svelte';
 
 	import ChatItem from './ChatItem.svelte';
@@ -99,6 +109,12 @@
 	export let onItemMove = () => {};
 	/** @type {(id: string, targetId: string, position: 'before' | 'after') => void} */
 	export let onReorder = () => {};
+	/** Whether the list lets one folder be placed beside another, e.g. within the same group.
+	 * @type {(id: string, targetId: string) => boolean} */
+	export let canReorder = () => true;
+	/** Puts a folder in a section, or in none; null while sections are hidden.
+	 * @type {((id: string, sectionId?: string) => Promise<void>) | null} */
+	export let onSection = null;
 	export let onFolderUnreadCounts = () => {};
 
 	let folderElement;
@@ -151,7 +167,8 @@
 		[...items].sort(
 			(a, b) =>
 				Number(isUnreadChat(b)) - Number(isUnreadChat(a)) ||
-				Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0)
+				Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0) ||
+				(a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 		);
 
 	const mergeFolderChats = (items, nextItems) => {
@@ -207,12 +224,58 @@
 		void refreshFolderChatLists();
 	};
 
-	$: isWritable = !folders[folderId]?.shared || folders[folderId]?.permission === 'write';
+	/** The row is drawn again where the folder lands, which drops the focus. */
+	const focusMovedFolder = async () => {
+		await refreshFolderChatLists(null);
+		await tick();
+		if (document.activeElement === document.body) {
+			document.getElementById(`folder-${folderId}-expand-button`)?.focus();
+		}
+	};
+
+	const moveHandler = async (parentId) => {
+		const res = await updateFolderParentIdById(localStorage.token, folderId, parentId).catch(
+			(error) => {
+				toast.error(`${error}`);
+				return null;
+			}
+		);
+
+		if (res) {
+			updateFolderDetails(folderId, res);
+			dispatch('update');
+			await focusMovedFolder();
+		}
+	};
+
+	$: isWritable = !folders[folderId]?.shared || folders[folderId]?.write_access;
+
+	/** A shared folder shown at the top level, the only kind of shared folder that moves
+	 * @param {string | null} id */
+	const isSharedRoot = (id) => {
+		const folder = id ? folders[id] : null;
+		return !!folder?.shared && !(folder.parent_id && folders[folder.parent_id]);
+	};
+
+	const isDraggingShared = () => !!draggedFolderId && !!folders[draggedFolderId]?.shared;
 
 	/** @param {any} e */
 	const getDropPosition = (e) => {
-		// Only folders reorder, and shared folders keep their place
-		if (draggedFolderId && !folders[folderId]?.shared && rowElement.contains(e.target)) {
+		// A section only goes beside a folder, never inside one
+		if (draggedSectionId) {
+			if (!rowElement.contains(e.target) || !canReorder(draggedSectionId, folderId))
+				return 'inside';
+			const rect = rowElement.getBoundingClientRect();
+			return e.clientY - rect.top < rect.height / 2 ? 'before' : 'after';
+		}
+		// Only folders reorder, only in manual sort; shared ones only beside other top-level folders
+		const isRoot = folders[folderId]?.parent_id === null || isSharedRoot(folderId);
+		const reorderable =
+			($settings?.folderSort ?? 'manual') === 'manual' &&
+			(isDraggingShared() ? isRoot : !folders[folderId]?.shared || isSharedRoot(folderId)) &&
+			!!draggedFolderId &&
+			canReorder(draggedFolderId, folderId);
+		if (draggedFolderId && reorderable && rowElement.contains(e.target)) {
 			const rect = rowElement.getBoundingClientRect();
 			const offset = (e.clientY - rect.top) / rect.height;
 			if (offset < 0.25) return 'before';
@@ -221,20 +284,33 @@
 		return 'inside';
 	};
 
+	/** Where a drop would land, or null when it's not allowed here
+	 * @param {any} e */
+	const getAllowedDrop = (e) => {
+		if (dragged || parentDragged) return null;
+		const position = getDropPosition(e);
+		// Order is personal; moving inside needs write access and never takes a shared folder
+		if (position === 'inside' && (!isWritable || isDraggingShared() || draggedSectionId))
+			return null;
+		return position;
+	};
+
 	const onDragOver = (e) => {
 		e.stopPropagation();
-		if (dragged || parentDragged || !isWritable) {
+		const position = getAllowedDrop(e);
+		if (!position) {
+			draggedOver = false;
 			return;
 		}
 		e.preventDefault();
 		draggedOver = true;
-		dropPosition = getDropPosition(e);
+		dropPosition = position;
 	};
 
 	const onDrop = async (e) => {
 		e.preventDefault();
 		e.stopPropagation();
-		if (dragged || parentDragged || !isWritable) {
+		if (!getAllowedDrop(e)) {
 			return;
 		}
 
@@ -282,7 +358,12 @@
 
 							const { type, id, item } = data;
 
-							if (type === 'folder') {
+							if (type === 'section') {
+								draggedOver = false;
+								const position = getDropPosition(e);
+								if (position !== 'inside') onReorder(id, folderId, position);
+								return;
+							} else if (type === 'folder') {
 								const position = getDropPosition(e);
 								if (position !== 'inside') {
 									draggedOver = false;
@@ -549,6 +630,7 @@
 				}
 			}
 			dispatch('update');
+			return true;
 		}
 	};
 
@@ -579,11 +661,11 @@
 	let wasOpen = false;
 
 	$: {
-		const retained = $folderStates[folderId];
-		chatsPage = retained?.sidebarPage ?? 1;
+		const folderState = $folderStates[folderId];
+		chatsPage = folderState?.sidebarPage ?? 1;
 		const pages = Array.from(
 			{ length: chatsPage },
-			(_, index) => retained?.chatPages[folderChatPageKey({ page: index + 1 })]
+			(_, index) => folderState?.chatPages[folderChatPageKey({ page: index + 1 })]
 		);
 		chats = pages.some(Boolean)
 			? mergeFolderChats(
@@ -708,7 +790,10 @@
 
 		if (res) {
 			toast.success($i18n.t('Folder created successfully'));
+			open = true;
+			isExpandedUpdateDebounceHandler();
 			dispatch('update');
+			return true;
 		}
 	};
 </script>
@@ -729,6 +814,8 @@
 			NAME: folders[folderId].name
 		})}
 	</div>
+
+	{#if showDeleteConfirm}<FolderTaskCount {folderId} />{/if}
 
 	<div class="flex items-center gap-1.5">
 		<input
@@ -772,7 +859,7 @@
 	bind:this={folderElement}
 	class="relative {className}"
 	role="listitem"
-	draggable={!folders[folderId]?.shared}
+	draggable={!folders[folderId]?.shared || isSharedRoot(folderId)}
 >
 	{#if draggedOver && dropPosition === 'inside'}
 		<div
@@ -809,7 +896,10 @@
 				on:click|stopPropagation
 			>
 				<button
-					class="text-base-600 dark:text-base-400 transition-all p-1 hover:bg-base-100 dark:hover:bg-base-900 rounded-lg"
+					class="text-base-600 dark:text-base-400 transition-all {($settings?.highContrastMode ??
+					false)
+						? 'p-[0.3125rem]'
+						: 'p-1'} hover:bg-base-100 dark:hover:bg-base-900 rounded-lg"
 					aria-label={open
 						? $i18n.t('Collapse {{name}}', { name: folders[folderId]?.name })
 						: $i18n.t('Expand {{name}}', { name: folders[folderId]?.name })}
@@ -878,11 +968,12 @@
 								e.stopPropagation();
 							}}
 							on:keydown={(e) => {
+								if (e.isComposing || e.keyCode === 229) return;
 								if (e.key === 'Enter') {
 									e.currentTarget.blur();
 								}
 							}}
-							class="w-full h-full pr-6 bg-transparent outline-hidden"
+							class="w-full h-full pe-6 bg-transparent outline-hidden"
 						/>
 					{:else}
 						<LinkPreview.Root
@@ -894,7 +985,7 @@
 							<LinkPreview.Trigger
 								href={`/folders/${folderId}`}
 								draggable="false"
-								class="flex min-w-0 flex-1 self-stretch -my-1 -ms-1.5 ps-1.5 items-center gap-1.5 pr-6"
+								class="flex min-w-0 flex-1 self-stretch -my-1 -ms-1.5 ps-1.5 items-center gap-1.5 pe-6"
 								ondblclick={(e) => {
 									if (!isWritable || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 									renameHandler();
@@ -915,18 +1006,47 @@
 									}
 								}}
 							>
-								<div class="min-w-0 truncate">
-									{folders[folderId].name}
-								</div>
-
-								{#if !folders[folderId]?.shared && (folders[folderId]?.unread_count ?? 0) > 0}
-									<div
-										class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md bg-sky-500/10 px-1 text-[0.625rem] font-semibold leading-4 text-sky-600 dark:bg-sky-400/10 dark:text-sky-300"
-										title={$i18n.t('Unread or waiting for approval')}
+								{#snippet child({ props })}
+									<a
+										{...props}
+										role={undefined}
+										aria-haspopup={undefined}
+										aria-expanded={undefined}
+										aria-controls={undefined}
 									>
-										{formatUnreadCount(folders[folderId].unread_count)}
-									</div>
-								{/if}
+										<div class="min-w-0 truncate">
+											{folders[folderId].name}
+										</div>
+
+										{#if folders[folderId]?.machine_id}
+											<div
+												class="min-w-0 shrink-[2] translate-y-[0.03125rem] truncate text-xs text-base-400 dark:text-base-500"
+												title={folders[folderId].directory || undefined}
+											>
+												{($machines ?? []).find(({ id }) => id === folders[folderId].machine_id)
+													?.name || $i18n.t('Machine')}
+											</div>
+										{/if}
+
+										{#if isSharedRoot(folderId)}
+											<Tooltip
+												content={`${$i18n.t('Shared')}${folders[folderId].owner_name ? ` · ${folders[folderId].owner_name}` : ''}`}
+												className="flex shrink-0 text-base-400 dark:text-base-500"
+											>
+												<Shared className="size-3.5" strokeWidth="1.75" />
+											</Tooltip>
+										{/if}
+
+										{#if !folders[folderId]?.shared && (folders[folderId]?.unread_count ?? 0) > 0}
+											<div
+												class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-md bg-sky-500/10 px-1 text-[0.625rem] font-semibold leading-4 text-sky-600 dark:bg-sky-400/10 dark:text-sky-300"
+												title={$i18n.t('Unread or waiting for approval')}
+											>
+												{formatUnreadCount(folders[folderId].unread_count)}
+											</div>
+										{/if}
+									</a>
+								{/snippet}
 							</LinkPreview.Trigger>
 							{#if openPreview}
 								<FolderHoverPreview
@@ -942,62 +1062,74 @@
 					{/if}
 				</div>
 
-				{#if isWritable}
-					<div
-						class="absolute z-10 right-2 hover-reveal pointer-coarse:opacity-100! pointer-coarse:pointer-events-auto! self-center flex items-center dark:text-base-300"
-						role="presentation"
-						on:pointerdown={() => (openPreview = false)}
+				<div
+					class="absolute z-10 end-2 hover-reveal pointer-coarse:opacity-100! pointer-coarse:pointer-events-auto! self-center flex items-center dark:text-base-300"
+					role="presentation"
+					on:pointerdown={() => (openPreview = false)}
+				>
+					<FolderMenu
+						{folderId}
+						readOnly={!isWritable}
+						onNewChat={async () => {
+							if ($selectedFolder?.id !== folderId) await openFolderHandler();
+							if ($page.params.folderId === folderId || $selectedFolder?.id === folderId)
+								chatTabRequest.set({ folderId });
+							if ($mobile) showSidebar.set(false);
+						}}
+						onNewNote={($config?.features?.enable_notes ?? false) &&
+						($user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true))
+							? newNoteHandler
+							: null}
+						onEdit={() => {
+							showFolderModal = true;
+						}}
+						onDelete={() => {
+							// Closing a directory is not a reason to lose its chats.
+							deleteFolderContents = !hasDirectory(Object.values(folders), folderId);
+							showDeleteConfirm = true;
+						}}
+						onExport={() => {
+							exportHandler();
+						}}
+						onCreateSubFolder={() => {
+							createSubFolderParentId = folderId;
+							showCreateSubFolderModal = true;
+						}}
+						onMarkAllRead={markAllReadHandler}
+						onShare={$user?.role === 'admin' ||
+						(folders[folderId]?.user_id === $user?.id && $user?.permissions?.sharing?.folders)
+							? () => (showShareModal = true)
+							: null}
+						onMove={folders[folderId]?.shared ? null : moveHandler}
+						onSection={onSection && (!folders[folderId]?.shared || isSharedRoot(folderId))
+							? async (sectionId) => {
+									await onSection(folderId, sectionId);
+									await focusMovedFolder();
+								}
+							: null}
 					>
-						<FolderMenu
-							onNewChat={async () => {
-								if ($selectedFolder?.id !== folderId) await openFolderHandler();
-								if ($page.params.folderId === folderId || $selectedFolder?.id === folderId)
-									chatTabRequest.set({ folderId });
-								if ($mobile) showSidebar.set(false);
-							}}
-							onNewNote={($config?.features?.enable_notes ?? false) &&
-							($user?.role === 'admin' || ($user?.permissions?.features?.notes ?? true))
-								? newNoteHandler
-								: null}
-							onEdit={() => {
-								showFolderModal = true;
-							}}
-							onDelete={() => {
-								showDeleteConfirm = true;
-							}}
-							onExport={() => {
-								exportHandler();
-							}}
-							onCreateSubFolder={() => {
-								createSubFolderParentId = folderId;
-								showCreateSubFolderModal = true;
-							}}
-							onMarkAllRead={markAllReadHandler}
-							onShare={$user?.role === 'admin' ||
-							(folders[folderId]?.user_id === $user?.id && $user?.permissions?.sharing?.folders)
-								? () => (showShareModal = true)
-								: null}
+						<div
+							class="flex {($settings?.highContrastMode ?? false)
+								? 'size-6'
+								: 'size-5'} items-center justify-center self-center dark:hover:text-base-0 transition m-0 touch-auto"
 						>
-							<div
-								class="flex size-5 items-center justify-center self-center dark:hover:text-base-0 transition m-0 touch-auto"
-							>
-								<MoreHorizontal className="size-3.5" strokeWidth="2" />
-							</div>
-						</FolderMenu>
-					</div>
-				{/if}
+							<MoreHorizontal className="size-3.5" strokeWidth="2" />
+						</div>
+					</FolderMenu>
+				</div>
 			</div>
 		</div>
 
 		<div slot="content" class="w-full">
 			{#if (folders[folderId]?.childrenIds ?? []).length > 0 || chats !== null || hasMoreChats || chatsLoading}
 				<div
-					class="ml-3 pl-1 mt-[0.0625rem] flex flex-col overflow-y-auto scrollbar-hidden border-s border-base-100 dark:border-base-900"
+					class="ms-3 ps-1 mt-[0.0625rem] flex flex-col overflow-y-auto scrollbar-hidden border-s border-base-100 dark:border-base-900"
 				>
 					{#if folders[folderId]?.childrenIds}
 						{@const children = sortFolders(
 							folders[folderId].childrenIds.map((id) => folders[id]),
-							$settings?.folderOrder?.[folderId]
+							$settings?.folderOrder?.[folderId],
+							$settings?.folderSort
 						)}
 
 						{#if children.length > 0}
@@ -1011,6 +1143,8 @@
 										parentDragged={dragged || parentDragged}
 										{onItemMove}
 										{onReorder}
+										{canReorder}
+										{onSection}
 										{onDelete}
 										{onFolderUnreadCounts}
 										on:import={(e) => {
@@ -1053,6 +1187,7 @@
 									<ChatItem
 										id={chat.id}
 										title={chat.title}
+										{folderId}
 										createdAt={chat.created_at}
 										updatedAt={chat.updated_at}
 										lastReadAt={chat.last_read_at}
@@ -1060,9 +1195,7 @@
 										pendingApproval={chat.pending_approval ?? false}
 										ownerName={chat.owner_name ?? null}
 										participants={chat.participants ?? []}
-										ownerUserId={folders[folderId]?.showOwnerInfo ||
-										folders[folderId]?.shared ||
-										chat.user_id !== $user?.id
+										ownerUserId={folders[folderId]?.owner_name || chat.user_id !== $user?.id
 											? chat.user_id
 											: null}
 										readonly={chat.user_id !== $user?.id}
@@ -1081,7 +1214,7 @@
 
 					{#if hasMoreChats}
 						<button
-							class="w-full px-2 py-0.5 text-left text-[0.6875rem] text-base-400 transition hover:text-base-700 disabled:cursor-not-allowed dark:text-base-600 dark:hover:text-base-300"
+							class="w-full px-2 py-0.5 text-start text-[0.6875rem] text-base-400 transition hover:text-base-700 disabled:cursor-not-allowed dark:text-base-600 dark:hover:text-base-300"
 							disabled={chatsLoading}
 							on:click={() => setFolderItems(true)}
 						>

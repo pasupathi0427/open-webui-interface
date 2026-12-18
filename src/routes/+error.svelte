@@ -9,7 +9,7 @@
 </svelte:head>
 
 <div class="min-h-dvh bg-base-0 text-base-1000 dark:bg-base-1000 dark:text-base-0 relative">
-	<div class="w-full absolute top-0 left-0 right-0 h-8 drag-region"></div>
+	<div class="w-full absolute top-0 start-0 end-0 h-8 drag-region"></div>
 	<main
 		id="main-content"
 		tabindex="-1"
@@ -20,7 +20,7 @@
 		</h1>
 	</main>
 
-	<div class="fixed top-0 left-0 m-10 z-50">
+	<div class="fixed top-0 start-0 m-10 z-50">
 		<!-- CUSTOM: Karix wordmark (light/dark via .dark) instead of the OI favicon -->
 		<BrandWordmark className="h-6" label="{$WEBUI_NAME} logo" />
 	</div>

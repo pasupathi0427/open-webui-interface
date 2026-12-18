@@ -24,7 +24,6 @@ export const selectMachine = (
 //   machine_id / machineId    ← terminal_id / terminalId
 //   owned_by / skill source   'machine' ← 'terminal'
 //   skill and tool ids        'machine:' ← 'terminal:'
-//   automation data.machine   ← data.terminal
 //   settings machineFileDisplay, machinePreviewAllowSameOrigin ← terminal*
 //   events 'machine:*' ← 'terminal:*'
 
@@ -37,13 +36,18 @@ export const machineIdOf = (data: Dict): string | undefined =>
 export const metaMachineIdOf = (meta: Dict): string | undefined =>
 	(meta ? ('machineId' in meta ? meta.machineId : meta.terminalId) : undefined) || undefined;
 
+/** The machine's own home isn't known to the page, so this shortens the usual ones to ~. */
+export const shortenHome = (path: string): string =>
+	path.replace(/^(\/(home|Users)\/[^/]+|\/root)(?=\/|$)/, '~');
+
 export const isMachine = (value: unknown): boolean => value === 'machine' || value === 'terminal';
+
+/** For a model missing from the list: agent ids (agent:<machine>:<provider>:<model>) read as provider/model, as discovery names them. */
+export const modelNameFromId = (id: string): string =>
+	id.startsWith('agent:') ? id.split(':').slice(2).join('/') : id;
 
 export const isMachineRef = (id: unknown): id is string =>
 	typeof id === 'string' && (id.startsWith('machine:') || id.startsWith('terminal:'));
-
-export const automationMachineOf = (data: Dict): { server_id?: string; cwd?: string } | undefined =>
-	data?.machine ?? data?.terminal ?? undefined;
 
 /** Returns the object with a former terminalId moved onto machineId (saved panel tabs). */
 export const normalizeMetaMachineId = <T extends Dict>(data: T): T => {

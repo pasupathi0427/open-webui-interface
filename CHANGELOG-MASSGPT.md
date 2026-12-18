@@ -10,7 +10,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/models/users.py — `InterfaceAppTheme` model + `appTheme`, `hasSeenModelPicker` on `InterfaceSettings`
 - src/routes/(app)/+layout.svelte — import + one reactive line applying the accent
 - src/lib/components/chat/Chat.svelte — import, 4 reactive lines, one `{#if themeBackground}` block before the existing background block
-- src/lib/components/chat/SettingsModal.svelte — Appearance tab: 2 imports, group entry, tab entry, tab button, panel branch
+- src/lib/components/chat/SettingsModal.svelte — Appearance tab: Swatch import, `appearance` group entry, tab entry, tab button, lazy `{#await import('./Settings/Appearance.svelte')}` panel
 - src/lib/i18n/locales/en-US/translation.json — new keys only (appearance.*, accent/pattern names)
 - src/lib/components/chat/Suggestions.svelte — import + list markup replaced by `<SuggestionCards>` (Fuse filtering untouched); dead waterfall CSS removed
 - src/lib/components/layout/Sidebar.svelte — 2 imports; `brandLogoCircle` import commented out; collapsed-rail `<img>` → `<BrandMark>`; expanded header logo `<img>` + `{$WEBUI_NAME}` text → one `<BrandWordmark>` link (LICENSE comments kept)
@@ -33,7 +33,7 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/config.py — `ENABLE_CHAT_GLANCE` env + `DEFAULT_CONFIG['ui.enable_chat_glance']`
 - backend/open_webui/routers/auths.py — `ADMIN_CONFIG_KEYS['ENABLE_CHAT_GLANCE']`, `AdminConfig.ENABLE_CHAT_GLANCE: bool = False`
 - backend/open_webui/main.py (also) — `ui.enable_chat_glance` in `/api/config` get_many + `features.enable_chat_glance`
-- src/lib/components/admin/Settings/General.svelte — "Chat space at a glance" switch after User Status
+- src/lib/components/admin/Settings/Features.svelte — "Chat space at a glance", response model name/logo switches after User Status, chat disclaimer after Response watermark, and their `settingLabels` entries (moved from General.svelte in v0.14.1)
 - src/lib/stores/index.ts (also) — `Config.features.enable_chat_glance`
 - src/lib/components/chat/Placeholder.svelte (also) — `ChatGlance` import + gated mount above the landing heading
 - src/routes/auth/+page.svelte — BrandWordmark import; `brandLogoCircle` import dropped; both sign-in logo `<img>`s → `<span id="logo"><BrandWordmark/></span>` (LICENSE comments kept)
@@ -65,7 +65,6 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/oauth.py — dynamic client registration `client_name` 'Open WebUI' → 'Karix One' (LICENSE comment kept, plus a CUSTOM note)
 - src/lib/components/admin/Users/UserList.svelte — Checkbox + BulkActions imports; selection state (`selectedIds`, `allTotal`, `selfId`, `pageUsers`); in `getUserList`: empty page after a delete jumps back, selection cleared; `<BulkActions>` replaces the search row while selecting; user count before Add User; header select-all column; row checkbox, hover and selected background
 - src/lib/i18n/locales/en-US/translation.json (also) — bulk action and user count keys
-- backend/open_webui/utils/machines/managed.py — `RUN_DIR` uses the system temp dir on Windows (upstream hard-codes `/tmp`, which stopped the backend from starting natively)
 - src/lib/components/admin/Settings/Models/RouterModel.svelte — `brandVariant` import + `&theme=` on the router model image
 - src/lib/components/admin/Settings/Models/RouterModelModal.svelte — default router image `favicon.png` → `karix-icons/light-circle.svg` (5 places)
 - src/lib/components/admin/Settings/Models/RouterModelModal.svelte (also) — `Switch` import; `api_format: 'decisions'` in `DEFAULT_DECISIONS` + `DECISIONS_API_HINTS`; loading maps a saved `use_systemone_proxy` to `api_format: 'systemone'`; "API format" picker (Decisions / System One / Chat completions) with a one-line hint under the Decisions prompt
@@ -76,8 +75,6 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - backend/open_webui/utils/router_models.py (also) — new `get_pattern_messages`; `resolve_router_model` matches patterns on the latest user message unless `patterns_latest_message` is off
 - src/lib/components/admin/Settings/Models/RouterModelModal.svelte (also) — `patternsLatestMessage` state (load, save, reset) and a "Match latest user message only" switch under the Patterns list
 - src/lib/i18n/locales/en-US/translation.json (also) — "Match latest user message only" and its description
-- backend/open_webui/utils/router_models.py (also) — new `add_routed_model_defaults` (routed model's `toolIds` and `defaultFilterIds`)
-- backend/open_webui/utils/middleware.py — `add_routed_model_defaults` import; `process_chat_payload` router block calls it for chat-screen requests (`session_id`) after picking the model
 - src/lib/components/chat/Messages/ResponseMessage.svelte — `ThinkingIndicator` import; the waiting cursor block shows the cursor only once text streams, and `<ThinkingIndicator />` before the first text or status
 - backend/open_webui/migrations/versions/f1c8e3a7b250_merge_custom_with_v0_13_5.py — merge revision (custom chain + upstream v0.13.5 chain)
 - backend/open_webui/models/tools.py — `update_user_valves_by_id_and_user_id`: one `export_user_valves(...)` call after the settings save (tool credentials export)
@@ -118,6 +115,12 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - src/lib/components/common/ChatParticipants.svelte — avatar `onerror` fallback `favicon.png` → `$brandLogoCircle`; `brandLogoCircle` import, `WEBUI_BASE_URL` import dropped
 - src/lib/components/chat/Chat.svelte — `embed as _embed` store import; `openEmbedPreview()` helper; `isPreview` flag lets a `preview:open` message from our own embed iframes past the same-origin filter; `preview:open` branch after the source-chat check
 - src/lib/components/chat/Messages/Markdown/MarkdownTokens.svelte — table: last header cell `pr-14!`; Copy / Export-to-CSV button group gets `rounded-lg` and a translucent background (`CUSTOM` comment)
+- backend/open_webui/migrations/versions/b3e9d71c4a58_merge_custom_with_v0_14_1.py — new merge revision (custom head f1c8e3a7b250 + upstream head 7d2f4b9c1e60)
+- backend/open_webui/migrations/versions/68fed817af47_automation_triggers_and_actions.py — `to_new`/`to_old` carry `notify` across (upstream's reshape dropped it)
+- src/lib/components/automations/AutomationModal.svelte — `notify` field (clone/reset/save) + "Notify me" row after Expires, Bell import
+- src/lib/components/common/ToolCallDisplay.svelte, ConsecutiveDetailsGroup.svelte (also) — `Spinner` import re-added (upstream removed it with the status icons)
+- src/lib/components/icons/QueueList.svelte — kept (upstream deleted it; Navbar's Choose-model button uses it)
+- src/lib/components/chat/AskUserCard.svelte (also) — upstream's IME fix ported: `keydown` ignores `isComposing` / keyCode 229
 
 ## [2026-10-05] Phase 0 - analysis only, no source changes
 - Author: Claude (Phase 0 session) / reviewer: <owner>
@@ -868,3 +871,45 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
 - Checked in a running One UI (local General Router on gpt-6-luna, threshold 0.25, Jira and default routes pointed at test pipes): 30 of 31 mixed chat messages routed right; the miss was "is next Monday a holiday in Hyderabad?". The attendance condition now names the company holiday calendar, "is a given day or date a holiday" and our office cities, and excludes other countries' holidays and festivals: 24/24 on a holiday set twice, 99.6-100% on the 245 messages in 3 runs. The condition wording lives in the router settings, not in code.
 - Tests: `backend/scripts/tests/test_router_chat_decisions.py` (request shape, replies with code fences or text around the JSON, missing condition, bad values and replies, client chosen per `api_format` incl. old switch, settings validation, HTTP through a local stub server incl. errors; optional live check with `CHAT_DECISIONS_TEST_URL` and a key file). With the System One tests: 45 passed (live gpt-6-luna included), 1 skipped (Kev live).
 - Files modified: configs.py, router_models.py, RouterModelModal.svelte, en-US translation.json (see Upstream touchpoints)
+
+## [2026-12-18] Upstream merge — Open WebUI v0.14.1 into merge_new_version_v0.14.1
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Backup: branch `backup_release_prod_before_v0.14.1` = release_prod 9bf388ae5 (pushed, unchanged)
+- Base: `release_prod` 9bf388ae5; merged upstream tag `v0.14.1` (1003 upstream commits since v0.13.5)
+- LICENSE: unchanged
+- Conflicts resolved (58 files); decisions:
+  - model profile images (11 files): upstream's new rounding classes kept with our `&theme=` param; fallbacks to the Karix logo guarded against reload loops
+  - routers/configs.py, utils/router_models.py: upstream's new `engine: structured_outputs` kept beside our `api_format` (Decisions, System One, Chat completions); upstream's 5 s cap on the Decisions call dropped (each client keeps its 15 s timeout)
+  - our `add_routed_model_defaults` removed: upstream now applies the routed model's tools and default filters itself (`routed_defaults` in middleware.py); `scripts/tests/test_router_defaults.py` deleted with it
+  - utils/machines/managed.py: upstream's copy taken (upstream fixed the Windows `/tmp` problem)
+  - automations: upstream's new `triggers` + `action` data taken; our `notify` field, run result preview and "Notify me" Inbox item re-applied; Notify row added to the new AutomationModal too
+  - admin Settings/General.svelte: upstream moved feature switches to a new Features.svelte; our 4 settings (Chat space at a glance, response model name, response model logo, chat disclaimer) moved there
+  - SettingsModal: upstream's full-screen layout taken; our windowed 1020 px size dropped; Appearance tab re-added as a lazy tab
+  - chat Settings/General.svelte: upstream merged Interface into General; our theme picker stays in Appearance (upstream's Theme select not added)
+  - Placeholder.svelte: our landing (Chat Glance, Landing hero, composer, suggestion cards) kept; upstream's new HomeWidgets home layout not used
+  - src/app.html: upstream removed the Her theme; Her splash dropped, Karix splash kept, a saved 'her' theme becomes system. Appearance no longer offers Her, and `applyTheme` treats 'her' as system (found in the click-through: picking Her showed plain Light)
+  - ToolCallDisplay, ConsecutiveDetailsGroup: our `tool-status` chips kept (upstream removed the status icons)
+  - admin Users list: upstream's FilterMenu and user archiving taken; our bulk actions re-applied on the new table
+  - admin Models list: upstream's FilterMenu taken; our model-group filter added as a FilterMenu section
+  - Permissions.svelte: upstream's AdminSettingRow layout; our "Allow User Message Edit" label, "Allow Response Edit" row and hover style re-applied
+  - AddConnectionModal and connection rows: our name + group label kept next to upstream's new profile image row
+  - EditGroupModal: upstream's tab layout; our Access and Usage tabs re-added
+  - routers/openai.py: "One UI: Server Connection Error" text kept on upstream's re-indented code
+  - utils/oauth.py: our Microsoft Graph group claim kept; models/tools.py: tool credentials export re-added after upstream's raise-on-error rewrite
+  - en-US translation.json: both sides merged; three duplicate keys removed (Customize, Apply, Everyone)
+  - icons/QueueList.svelte: kept (upstream deleted it; our Navbar button uses it)
+- DB migration: 14 upstream revisions + our merge revision `b3e9d71c4a58` (single head)
+  - new tables: team, task, artifact, canvas, note history, resource_pin; automation `triggers`/`action` reshape; `automation.state`, `automation_run.output`; archived users; notification event renames
+  - `3b7e1c9a5f20` hashes stored API keys — cannot be undone; existing keys keep working, but a rollback needs the DB backup
+  - `68fed817af47` reshapes automation data; upstream dropped our `notify` flag, so the migration now carries it across (CUSTOM)
+  - Tested on a copy of the local Postgres DB (`openwebui_v0141_test`): f1c8e3a7b250 → b3e9d71c4a58, 4 users and 175 chats intact, both automations converted, "Notify me" kept
+- Dependencies: backend FastAPI 0.136 → 0.163; langchain, python-docx, unstructured, orjson, aiocache removed; frontend marked 9 → 18, svelte 5.59.2
+- Verified:
+  - `npm run build` passes; backend imports as v0.14.1; fresh SQLite migrates to b3e9d71c4a58
+  - ruff: no new findings in the resolved backend files; prettier run on resolved frontend files
+  - custom tests: 91 passed, 2 skipped (live Luna/Kev checks); router tests now pass `request` first (upstream signature)
+  - local click-through on the DB copy: landing (Chat Glance, greeting, suggestion cards, announcement bar), profile menu usage card, Appearance (Karix theme), admin Features (our 4 settings), Users (bulk actions + upstream filter menu), group Access and Usage tabs, connection labels, Models group filter and Karix image fallback, General Router (holiday → attendance-manager; sprint tickets → Jira route through Luna Decisions), automation "Notify me" (the 9:00 run wrote its Inbox item)
+- Risk / regression notes:
+  - Back up the prod database before deploying (the API-key hashing migration is one-way)
+  - Workspace tools and functions are now `async def` (upstream converts them); check custom tools after deploy
+  - Settings window is full screen now; landing page differs from upstream's new home widgets on purpose

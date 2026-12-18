@@ -1,4 +1,4 @@
-// Light/dark theme mode (System, Light, Dark, OLED Dark, Karix, Her).
+// Light/dark theme mode (System, Light, Dark, Karix).
 // CUSTOM: moved verbatim from Settings/General.svelte so Settings › Appearance owns the picker.
 import { theme } from '$lib/stores';
 import { applyThemeColors } from '$lib/utils/theme';
@@ -6,6 +6,7 @@ import { applyThemeColors } from '$lib/utils/theme';
 const themes = ['dark', 'light', 'oled-dark', 'her', 'karix'];
 
 export const applyTheme = (_theme: string) => {
+	if (_theme === 'her') _theme = 'system'; // Her was removed upstream in v0.14.1
 	let themeToApply =
 		_theme === 'oled-dark'
 			? 'dark'

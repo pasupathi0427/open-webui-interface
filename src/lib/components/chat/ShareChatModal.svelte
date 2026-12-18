@@ -16,6 +16,7 @@
 	import { copyToClipboard } from '$lib/utils';
 
 	import Modal from '../common/Modal.svelte';
+	import ConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import Link from '../icons/Link.svelte';
 	import XMark from '$lib/components/icons/XMark.svelte';
 	import AccessControl from '$lib/components/workspace/common/AccessControl.svelte';
@@ -96,6 +97,7 @@
 	};
 
 	export let show = false;
+	let showDeleteLinkConfirm = false;
 
 	const isDifferentChat = (_chat) => {
 		if (!chat) {
@@ -123,6 +125,19 @@
 	}
 </script>
 
+<ConfirmDialog
+	bind:show={showDeleteLinkConfirm}
+	confirmLabel={$i18n.t('Delete')}
+	on:confirm={async () => {
+		const res = await deleteSharedChatById(localStorage.token, chatId);
+
+		if (res) {
+			chat = await getChatById(localStorage.token, chatId);
+			await loadAccessGrants();
+		}
+	}}
+/>
+
 <Modal ariaLabel={$i18n.t('Share Chat')} bind:show size="md">
 	<div>
 		<div class=" flex justify-between dark:text-base-300 px-4 pt-3 pb-1">
@@ -147,16 +162,7 @@
 							<span class=" underline">{$i18n.t('before')}</span>.</a
 						>
 						{$i18n.t('Click here to')}
-						<button
-							class="underline"
-							on:click={async () => {
-								const res = await deleteSharedChatById(localStorage.token, chatId);
-
-								if (res) {
-									chat = await getChatById(localStorage.token, chatId);
-									await loadAccessGrants();
-								}
-							}}
+						<button class="underline" on:click={() => (showDeleteLinkConfirm = true)}
 							>{$i18n.t('delete this link')}
 						</button>
 						{$i18n.t('and create a new shared link.')}
@@ -186,7 +192,7 @@
 							<label class="flex w-full items-center justify-between mt-3 mb-1 text-xs">
 								<span>{$i18n.t('Sharing mode')}</span>
 								<select
-									class="bg-transparent text-xs outline-none pr-5"
+									class="bg-transparent text-xs outline-none pe-5"
 									bind:value={shareMode}
 									on:change={saveAccessGrants}
 								>
@@ -198,7 +204,7 @@
 					</AccessControl>
 				</div>
 
-				<div class="flex justify-end gap-1 mt-3">
+				<div class="flex flex-wrap justify-end gap-1 mt-3">
 					{#if $config?.features.enable_community_sharing}
 						<button
 							class="flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-normal transition disabled:opacity-60 bg-base-100 hover:bg-base-200 text-base-800 dark:bg-base-850 dark:text-base-0 dark:hover:bg-base-800"

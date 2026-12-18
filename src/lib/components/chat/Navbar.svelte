@@ -32,7 +32,6 @@
 
 	import EllipsisHorizontal from '../icons/EllipsisHorizontal.svelte';
 	import ChatPlus from '../icons/ChatPlus.svelte';
-	import ChatCheck from '../icons/ChatCheck.svelte';
 	import SplitPanel from '../icons/SplitPanel.svelte';
 	import { isTemporaryChatId } from '$lib/utils/chatId';
 	import { updateUserSettings } from '$lib/apis/users'; // CUSTOM
@@ -42,6 +41,7 @@
 	import QueueList from '../icons/QueueList.svelte'; // CUSTOM
 	import { pendingResetCount, watchPendingResetCount } from '$lib/stores/usage'; // CUSTOM
 	import ChatParticipants from '$lib/components/common/ChatParticipants.svelte';
+	import TaskChip from '$lib/components/tasks/TaskChip.svelte';
 
 	const i18n: any = getContext('i18n');
 
@@ -60,9 +60,9 @@
 	/** The chat menu, owned by Chat so main and side chats share it. */
 	export let chatMenu: Snippet | undefined = undefined;
 	export let chatStatus: Snippet | undefined = undefined;
+	export let saveChat: Snippet | undefined = undefined;
 	$: tabActions = renderChatActions;
 	$: tabBarActions = renderTabBarActions;
-	export let onSaveTempChat: () => {};
 	export let deleteChatHandler: (id: string) => void;
 
 	// CUSTOM: "Choose model" card — opened from the navbar button, and once on first login
@@ -188,27 +188,11 @@
 		</div>
 	{/if}
 	{@render chatStatus?.()}
+	{@render saveChat?.()}
 {/snippet}
 
 {#snippet renderChatActions()}
 	{#if !tabbed}{@render renderTemporaryChatToggle()}{/if}
-	{#if $user?.role === 'user' ? ($user?.permissions?.chat?.temporary ?? true) && !($user?.permissions?.chat?.temporary_enforced ?? false) : true}
-		{#if chat?.id && $temporaryChat}
-			<Tooltip content={$i18n.t(`Save Chat`)}>
-				<button
-					class="flex size-6 cursor-pointer items-center justify-center rounded-lg text-base-500 transition hover:bg-base-50/40 hover:text-base-700 dark:text-base-400 dark:hover:bg-base-800/40 dark:hover:text-base-200"
-					id="save-temporary-chat-button"
-					on:click={async () => {
-						onSaveTempChat();
-					}}
-					aria-label={$i18n.t(`Save Chat`)}
-				>
-					<ChatCheck className="size-4.5" strokeWidth="1.5" />
-				</button>
-			</Tooltip>
-		{/if}
-	{/if}
-
 	{#if $mobile && !$temporaryChat && chat && chat.id}
 		<Tooltip content={$i18n.t('New Chat')}>
 			<button
@@ -231,7 +215,7 @@
 		</div>
 	{/if}
 
-	{#if !tabbed}{@render chatStatus?.()}{/if}
+	{#if !tabbed}{@render chatStatus?.()}{@render saveChat?.()}{/if}
 	{@render chatMenu?.()}
 {/snippet}
 
@@ -246,12 +230,14 @@
 
 <nav
 	class="sticky top-0 z-30 w-full {$mobile ? 'pt-1.5' : ''} {tabbed
-		? 'pb-0.5'
+		? $selectedFolder && !history.currentId
+			? '' /* a folder's own tabs lead its page, as the Workspace's do */
+			: 'pb-0.5'
 		: $selectedFolder && !history.currentId
 			? 'shrink-0 pb-1'
 			: 'pb-1 -mb-12'} flex flex-col items-center drag-region"
 >
-	<div class:hidden={tabbed} class="flex items-center w-full {$mobile ? 'px-1.5' : 'pl-1.5 pr-1'}">
+	<div class:hidden={tabbed} class="flex items-center w-full {$mobile ? 'px-1.5' : 'ps-1.5 pe-1'}">
 		<div
 			id="navbar-bg-gradient-to-b"
 			class="{chat?.id
@@ -262,7 +248,7 @@
 		<div class=" flex max-w-full w-full mx-auto bg-transparent">
 			<div class="flex items-center w-full max-w-full">
 				{#if $mobile && !$showSidebar}
-					<div class="mr-1 flex flex-none items-center self-start">
+					<div class="me-1 flex flex-none items-center self-start">
 						<Tooltip content={$showSidebar ? $i18n.t('Close Sidebar') : $i18n.t('Open Sidebar')}>
 							<button
 								id="sidebar-toggle-button"
@@ -281,21 +267,22 @@
 				{/if}
 
 				<div
-					class="flex-1 min-w-0 overflow-hidden max-w-full md:mt-0.5 md:py-0.5 pl-1 {$showSidebar
-						? 'ml-1'
+					class="flex-1 min-w-0 overflow-hidden max-w-full md:mt-0.5 md:py-0.5 ps-1 {$showSidebar
+						? 'ms-1'
 						: ''}"
 				>
 					{#if chat?.id}
-						<div class="flex max-w-full min-w-0 items-center gap-2 mr-2">
+						<div class="flex max-w-full min-w-0 items-center gap-2 me-2">
 							{#if tabTitleEditor && !tabbed}
 								{@render tabTitleEditor()}
 							{:else}
 								<h1
-									class="min-w-0 truncate md:py-1 text-left text-[0.9375rem] font-normal text-base-700 dark:text-base-300"
+									class="min-w-0 truncate md:py-1 text-start text-[0.9375rem] font-normal text-base-700 dark:text-base-300"
 								>
 									{title || chat?.chat?.title || $i18n.t('New Chat')}
 								</h1>
 							{/if}
+							{#if chat?.task_id}<TaskChip id={chat.task_id} />{/if}
 
 							{#if !$temporaryChat && ($user?.role === 'admin' || ($user?.permissions?.chat?.delete ?? true))}
 								<button
@@ -314,7 +301,7 @@
 						<h1 class="sr-only">{$i18n.t('New Chat')}</h1>
 						<div class="pointer-events-none invisible flex max-w-full min-w-0 items-center gap-2">
 							<div
-								class="min-w-0 truncate md:py-1 text-left text-[0.9375rem] font-normal text-base-700 dark:text-base-300"
+								class="min-w-0 truncate md:py-1 text-start text-[0.9375rem] font-normal text-base-700 dark:text-base-300"
 							>
 								{$i18n.t('New Chat')}
 							</div>
@@ -322,7 +309,7 @@
 					{/if}
 				</div>
 
-				<div class="lg:mr-1 flex flex-none items-center gap-2 self-center">
+				<div class="lg:me-1 flex flex-none items-center gap-2 self-center">
 					<!-- <div class="md:hidden flex self-center w-[0.0625rem] h-5 mx-2 bg-base-300 dark:bg-stone-700" /> -->
 
 					<!-- CUSTOM: reset requests + "Choose model", immediately left of Temporary Chat -->
@@ -366,8 +353,8 @@
 		</div>
 	{/if}
 
-	<div class="absolute top-full left-0 right-0 h-fit">
-		{#if !$selectedFolder && !history.currentId && !$chatId && ($banners.length > 0 || ($config?.license_metadata?.type ?? null) === 'trial' || (($config?.license_metadata?.seats ?? null) !== null && $config?.user_count > $config?.license_metadata?.seats))}
+	<div class="absolute top-full start-0 end-0 h-fit">
+		{#if !$selectedFolder && !history.currentId && !$chatId && ($banners.length > 0 || ($config?.license_metadata?.type ?? null) === 'trial' || (($config?.license_metadata?.seats ?? null) !== null && ($config?.user_count ?? 0) > $config?.license_metadata?.seats))}
 			<div class=" w-full z-30">
 				<div
 					class=" flex flex-col gap-1 w-full max-h-28 overflow-y-auto overscroll-contain md:max-h-none md:overflow-visible"
@@ -385,7 +372,7 @@
 						/>
 					{/if}
 
-					{#if ($config?.license_metadata?.seats ?? null) !== null && $config?.user_count > $config?.license_metadata?.seats}
+					{#if ($config?.license_metadata?.seats ?? null) !== null && ($config?.user_count ?? 0) > $config?.license_metadata?.seats}
 						<Banner
 							className="px-[11px] rounded-lg"
 							banner={{

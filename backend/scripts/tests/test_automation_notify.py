@@ -29,7 +29,10 @@ async def _user(name):
 
 
 async def _automation(owner, notify):
-    form = AutomationForm(name='Daily summary', data=AutomationData(prompt='p', model_id='m', notify=notify))
+    form = AutomationForm(
+        name='Daily summary',
+        data=AutomationData(action={'type': 'prompt', 'prompt': 'p', 'model_id': 'm'}, notify=notify),
+    )
     return await Automations.insert(owner.id, form, next_run_at=0)
 
 

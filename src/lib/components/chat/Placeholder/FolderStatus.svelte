@@ -51,14 +51,14 @@
 						}}
 					>
 						<StatusIcon status={status.id} />
-						<span class="min-w-0 flex-1 truncate text-left">{status.name}</span>
+						<span class="min-w-0 flex-1 truncate text-start">{status.name}</span>
 						{#if current === status.id}<Check className="size-3! shrink-0" />{/if}
 					</button>
 				{/each}
 				{#if $manage}
 					<hr class="border-base-50/30 dark:border-base-800/30" />
 					<button type="button" on:click={() => $manage?.()}>
-						<Icon name="pencil" size={14} />{$i18n.t('Edit statuses…')}
+						<Icon name="pencil" class="size-3.5" />{$i18n.t('Edit statuses…')}
 					</button>
 				{/if}
 			</DropdownMenu>

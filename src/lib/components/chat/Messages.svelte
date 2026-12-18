@@ -6,7 +6,7 @@
 	const dispatch = createEventDispatcher();
 
 	import { toast } from 'svelte-sonner';
-	import { deleteChatMessageById, updateChatById } from '$lib/apis/chats';
+	import { deleteChatMessageById, updateChatById, type ChatChild } from '$lib/apis/chats';
 	import { copyToClipboard, extractCurlyBraceWords, getDeepestChildId } from '$lib/utils';
 	import { getOutputText } from './Messages/structuredOutput';
 
@@ -15,6 +15,7 @@
 	import Spinner from '../common/Spinner.svelte';
 
 	import ChatPlaceholder from './ChatPlaceholder.svelte';
+	import BackgroundWork from './Messages/BackgroundWork.svelte';
 	import { getChatContext } from './context';
 
 	const i18n = getContext('i18n');
@@ -61,7 +62,10 @@
 
 	export let onSelect = (e) => {};
 	export let onInsertToNote: ((content: string) => void) | null = null;
-	export let onOpenArtifacts: ((code?: string) => void) | null = null;
+	export let onOpenPreview: ((code?: string) => void) | null = null;
+	export let onOpenPath: ((path: string, modelId?: string) => void) | null = null;
+	export let threads: ChatChild[] = [];
+	export let onOpenThreads: (() => void) | null = null;
 
 	export let messagesCount: number | null = 8;
 	let messagesLoading = false;
@@ -233,7 +237,7 @@
 		}
 
 		// Clamp index to a valid range
-		idx = Math.max(0, Math.min(idx, siblings.length - 1));
+		idx = Math.max(0, Math.min(Math.round(idx), siblings.length - 1));
 
 		let messageId = siblings[idx];
 
@@ -539,47 +543,47 @@
 							</div>
 						</Loader>
 					{/if}
-					<div role="log" aria-live="polite" aria-relevant="additions" aria-atomic="false">
-						<ul>
-							{#each messages as message, messageIdx (message.id)}
-								<Message
-									{chatId}
-									bind:history
-									selectedModels={atSelectedModel ? [atSelectedModel.id] : selectedModels}
-									messageId={message.id}
-									idx={messageIdx}
-									{user}
-									{setInputText}
-									{gotoMessage}
-									{showPreviousMessage}
-									{showNextMessage}
-									{updateChat}
-									{editMessage}
-									{deleteMessage}
-									{rateMessage}
-									{actionMessage}
-									{saveMessage}
-									{submitMessage}
-									{regenerateResponse}
-									{continueResponse}
-									{mergeResponses}
-									{addMessages}
-									{onToolCallResolved}
-									{forkHandler}
-									{allowDelete}
-									{allowToolApproval}
-									{triggerScroll}
-									{readOnly}
-									{compactPreview}
-									{editCodeBlock}
-									{topPadding}
-									{onInsertToNote}
-									{onOpenArtifacts}
-									{writeAccess}
-								/>
-							{/each}
-						</ul>
-					</div>
+					<ul>
+						{#each messages as message, messageIdx (message.id)}
+							<Message
+								{chatId}
+								bind:history
+								selectedModels={atSelectedModel ? [atSelectedModel.id] : selectedModels}
+								messageId={message.id}
+								idx={messageIdx}
+								{user}
+								{setInputText}
+								{gotoMessage}
+								{showPreviousMessage}
+								{showNextMessage}
+								{updateChat}
+								{editMessage}
+								{deleteMessage}
+								{rateMessage}
+								{actionMessage}
+								{saveMessage}
+								{submitMessage}
+								{regenerateResponse}
+								{continueResponse}
+								{mergeResponses}
+								{addMessages}
+								{onToolCallResolved}
+								{forkHandler}
+								{allowDelete}
+								{allowToolApproval}
+								{triggerScroll}
+								{readOnly}
+								{compactPreview}
+								{editCodeBlock}
+								{topPadding}
+								{onInsertToNote}
+								{onOpenPreview}
+								{onOpenPath}
+								{writeAccess}
+							/>
+						{/each}
+					</ul>
+					<BackgroundWork {threads} onOpen={onOpenThreads} />
 				</section>
 				<div class="pb-18" />
 				{#if bottomPadding}

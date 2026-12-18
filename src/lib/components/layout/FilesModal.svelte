@@ -33,6 +33,7 @@
 	let files: any[] | null = null;
 	let fileCount: number | null = null;
 	let query = '';
+	let searchInput: HTMLInputElement;
 	let orderBy = 'created_at';
 	let direction = 'desc';
 	let page = 0;
@@ -293,7 +294,7 @@
 					disabled={busy || !selectedIds.size}
 					class="flex h-6 items-center gap-1 rounded-lg px-1.5 text-xs text-base-500 transition hover:text-base-900 disabled:opacity-40 dark:text-base-400 dark:hover:text-base-100"
 				>
-					{$i18n.t('Actions')}<Icon name="chevron-down" size={11} />
+					{$i18n.t('Actions')}<Icon name="chevron-down" class="size-2.75" />
 				</button>
 				<div slot="content">
 					<DropdownMenu className="min-w-36" style="border: 0">
@@ -343,8 +344,9 @@
 					}}>{stopRequested ? $i18n.t('Stopping...') : $i18n.t('Stop')}</button
 				>
 			{:else}
-				<Icon name="search" size={13} class="shrink-0 text-base-400" />
+				<Icon name="search" class="size-3.25 shrink-0 text-base-400" />
 				<input
+					bind:this={searchInput}
 					class="min-w-0 flex-1 bg-transparent py-1 text-xs outline-hidden placeholder:text-base-400"
 					bind:value={query}
 					disabled={showDeleteConfirmDialog}
@@ -359,6 +361,7 @@
 						class="flex size-5 shrink-0 items-center justify-center text-base-400 hover:text-base-600"
 						on:click={() => {
 							query = '';
+							searchInput?.focus();
 						}}><XMark className="size-3" /></button
 					>{/if}
 				{#if selectedIds.size}
@@ -422,7 +425,7 @@
 					</div>
 					<button
 						disabled={busy}
-						class="flex items-center gap-1 text-left hover:text-base-700 dark:hover:text-base-200"
+						class="flex items-center gap-1 text-start hover:text-base-700 dark:hover:text-base-200"
 						on:click={() => {
 							direction = orderBy === 'filename' && direction === 'asc' ? 'desc' : 'asc';
 							orderBy = 'filename';
@@ -430,21 +433,21 @@
 					>
 						{$i18n.t('Filename')}{#if orderBy === 'filename'}<Icon
 								name={direction === 'asc' ? 'chevron-up' : 'chevron-down'}
-								size={10}
+								class="size-2.5"
 							/>{/if}
 					</button>
-					<span class="text-right">{$i18n.t('Size')}</span>
+					<span class="text-end">{$i18n.t('Size')}</span>
 					<button
 						disabled={busy}
 						class="hidden items-center justify-end gap-1 hover:text-base-700 dark:hover:text-base-200 sm:flex"
 						on:click={() => {
-							direction = orderBy === 'created_at' && direction === 'asc' ? 'desc' : 'asc';
+							direction = orderBy === 'created_at' && direction === 'desc' ? 'asc' : 'desc';
 							orderBy = 'created_at';
 						}}
 					>
 						{$i18n.t('Created at')}{#if orderBy === 'created_at'}<Icon
 								name={direction === 'asc' ? 'chevron-up' : 'chevron-down'}
-								size={10}
+								class="size-2.5"
 							/>{/if}
 					</button>
 				</div>
@@ -468,7 +471,7 @@
 							/>
 						</div>
 						<button
-							class="flex h-full min-w-0 items-center gap-1.5 text-left"
+							class="flex h-full min-w-0 items-center gap-1.5 text-start"
 							title={file.filename}
 							disabled={!!operation}
 							on:click={() => {
@@ -482,15 +485,13 @@
 								showFileItemModal = true;
 							}}
 						>
-							<FileTypeIcon name={file.filename} size={14} /><span class="truncate"
-								>{file.filename}</span
-							>
+							<FileTypeIcon name={file.filename} /><span class="truncate">{file.filename}</span>
 						</button>
-						<span class="truncate text-right text-[0.6875rem] tabular-nums text-base-400"
+						<span class="truncate text-end text-[0.6875rem] tabular-nums text-base-400"
 							>{formatFileSize(file.meta?.size ?? 0)}</span
 						>
 						<span
-							class="hidden text-right text-[0.6875rem] tabular-nums text-base-400 sm:block"
+							class="hidden text-end text-[0.6875rem] tabular-nums text-base-400 sm:block"
 							title={dayjs(file.created_at * 1000)
 								.locale($i18n.language)
 								.format('MMM D, YYYY h:mm A')}
@@ -504,7 +505,7 @@
 								aria-label={$i18n.t('Actions for {{filename}}', { filename: file.filename })}
 								disabled={busy}
 								class="flex size-6 items-center justify-center rounded-lg text-base-400 transition hover:text-base-700 disabled:opacity-40 dark:hover:text-base-200"
-								><Icon name="three-dots" size={14} /></button
+								><Icon name="three-dots" class="size-3.5" /></button
 							>
 							<div slot="content">
 								<DropdownMenu className="min-w-36" style="border: 0">

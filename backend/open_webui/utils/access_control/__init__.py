@@ -223,6 +223,8 @@ _SHARING_PERMISSION_KEYS = {
     'tool': ('sharing.tools', 'sharing.public_tools', None),
     'skill': ('sharing.skills', 'sharing.public_skills', None),
     'note': ('sharing.notes', 'sharing.public_notes', None),
+    'canvas': ('sharing.canvas', 'sharing.public_canvas', None),
+    'artifact': ('sharing.artifacts', 'sharing.public_artifacts', None),
     'folder': ('sharing.folders', None, None),
     'automation': ('sharing.automations', None, None),
     'channel': (None, 'sharing.public_channels', None),
@@ -258,6 +260,9 @@ async def filter_allowed_access_grants(
         access_grants = [
             grant for grant in access_grants if (grant['principal_type'], grant['principal_id']) != ('user', '*')
         ]
+    # Machine templates are admin-configured and checked in memory against groups only.
+    if resource_type in ('machine', 'terminal'):
+        access_grants = [grant for grant in access_grants if grant['principal_type'] != 'team']
 
     if user_role == 'admin' or not access_grants:
         return access_grants
@@ -278,6 +283,7 @@ async def filter_allowed_access_grants(
         'public': allowed(public_permission_key),
         'user': allowed('access_grants.allow_users'),
         'group': allowed('access_grants.allow_groups'),
+        'team': allowed('access_grants.allow_teams'),
     }
     return [
         grant

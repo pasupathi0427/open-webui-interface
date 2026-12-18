@@ -54,7 +54,10 @@ def test_response_translation_scores():
         ({'route_0': {'type': 'noul'}, 'route_1': {'type': 'noul', 'noul': 0.1}}, 'invalid probability'),
         ({'route_0': {'type': 'refusal'}, 'route_1': {'type': 'noul', 'noul': 0.1}}, 'declined'),
         ({'route_0': {'type': 'choice'}, 'route_1': {'type': 'noul', 'noul': 0.1}}, 'unexpected answer type'),
-        ({'other': {'type': 'noul', 'noul': 0.5}, 'route_1': {'type': 'noul', 'noul': 0.1}}, 'invalid tool identifiers'),
+        (
+            {'other': {'type': 'noul', 'noul': 0.5}, 'route_1': {'type': 'noul', 'noul': 0.1}},
+            'invalid tool identifiers',
+        ),
     ],
 )
 def test_bad_answers_rejected(answers, error):
@@ -90,7 +93,7 @@ def test_router_picks_endpoint_by_toggle(monkeypatch, use_proxy, expected):
     if use_proxy is not None:
         decisions['use_systemone_proxy'] = use_proxy
     scores = asyncio.run(
-        router_models.score_routes_with_decisions(decisions, {'route_0': {'condition': 'Attendance?'}}, [], None)
+        router_models.score_routes_with_decisions(None, decisions, {'route_0': {'condition': 'Attendance?'}}, [], None)
     )
     assert scores == {'route_0': 0.7}
     assert calls == [(expected, 'kev-latest', 'http://kev:8009/v1', 'k')]
@@ -100,7 +103,11 @@ def test_router_picks_endpoint_by_toggle(monkeypatch, use_proxy, expected):
 def test_live_systemone_server():
     payload = {**DECISIONS_PAYLOAD, 'model': os.getenv('SYSTEMONE_TEST_MODEL', 'kev-latest')}
     payload['questions'] = [
-        {'type': 'predicate', 'name': 'route_0', 'instructions': 'Condition:\nIs the user asking about their own attendance?'},
+        {
+            'type': 'predicate',
+            'name': 'route_0',
+            'instructions': 'Condition:\nIs the user asking about their own attendance?',
+        },
         {'type': 'predicate', 'name': 'route_1', 'instructions': 'Condition:\nIs the user asking for Python code?'},
     ]
     response = asyncio.run(post_systemone(payload, os.environ['SYSTEMONE_TEST_URL'], ''))

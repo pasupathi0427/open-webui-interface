@@ -28,8 +28,8 @@
 		type MachineTarget
 	} from '$lib/apis/machines';
 	import { machines, user } from '$lib/stores';
-	import MachineSystemInfoModal from './MachineSystemInfoModal.svelte';
-	import Activity from '$lib/components/icons/Activity.svelte';
+	import MachineSettingsModal from './MachineSettingsModal.svelte';
+	import SettingsAlt from '$lib/components/icons/SettingsAlt.svelte';
 	import Folder from '$lib/components/icons/Folder.svelte';
 	import Stop from '$lib/components/icons/Stop.svelte';
 	import Play from '$lib/components/icons/Play.svelte';
@@ -273,7 +273,7 @@
 	let info: { target: MachineTarget; label: string } | null = null;
 	let files: { target: MachineTarget; label: string } | null = null;
 	// Listing instances takes write access to the machine's connection, which also opens any of them.
-	// Only running instances offer System info and files: Terminals won't start one for System info.
+	// Only running instances offer Settings and files: Terminals won't start one for System info.
 	function instanceTarget(instance: any) {
 		if (!machineId || instance.status !== 'running') return null;
 		const context = instance.context ?? {};
@@ -409,8 +409,9 @@
 						<UserSettingRow
 							label={$i18n.t('Server')}
 							description={$i18n.t('Choose the server that runs this machine.')}
+							let:labelId
 						>
-							<SettingsSelect bind:value={connectionId} ariaLabel={$i18n.t('Server')}>
+							<SettingsSelect id={`${labelId}-control`} bind:value={connectionId}>
 								{#each connections as connection}
 									<option value={connection.id}>{connection.name}</option>
 								{/each}
@@ -700,7 +701,7 @@
 															type="button"
 															class={item}
 															on:click={() => (info = { target, label: title })}
-															><Activity className="size-3.5" />{$i18n.t('System info')}</button
+															><SettingsAlt className="size-3.5" />{$i18n.t('Settings')}</button
 														>
 														<button
 															type="button"
@@ -792,6 +793,7 @@
 
 			<div class="w-full px-5 pb-4 dark:text-base-0" inert={busy} aria-busy={busy}>
 				<AccessControl
+					allowTeams={false}
 					bind:accessGrants
 					labels={{ private: $i18n.t('Restricted') }}
 					onChange={saveAccess}
@@ -810,7 +812,7 @@
 
 {#if info}
 	{#key info}
-		<MachineSystemInfoModal target={info.target} label={info.label} onClose={() => (info = null)} />
+		<MachineSettingsModal target={info.target} label={info.label} onClose={() => (info = null)} />
 	{/key}
 {/if}
 

@@ -60,7 +60,12 @@
 	$: files = (folder?.data?.files ?? []) as Item[];
 	/** Everything shown, saved first, so the count in the toolbar matches the list. */
 	export let items: Item[] = [];
+	// Filters what's shown by name; adding and removing still use every item.
+	export let query = '';
 	$: items = [...files, ...uploads];
+	$: shown = items.filter(
+		(item) => !query.trim() || (item.name ?? '').toLowerCase().includes(query.trim().toLowerCase())
+	);
 
 	$: canUpload =
 		!readOnly && ($user?.role === 'admin' || ($user?.permissions?.chat?.file_upload ?? true));
@@ -120,6 +125,10 @@
 	}
 
 	async function remove(item: Item) {
+		if (item.status === 'error') {
+			uploads = uploads.filter((entry) => entry.itemId !== item.itemId);
+			return;
+		}
 		const key = keyOf(item);
 		removing = new Set(removing).add(key);
 		await save((current) => current.filter((entry) => !sameEntry(entry, item)));
@@ -166,6 +175,7 @@
 			itemId
 		};
 		uploads = [...uploads, pending];
+		let failed = false;
 
 		try {
 			// Audio and video are transcribed on upload, in the user's speech-to-text language.
@@ -176,7 +186,14 @@
 					: null;
 			const uploaded = await uploadFile(localStorage.token, file, metadata);
 			if (!uploaded) return;
-			if (uploaded.error) toast.warning(uploaded.error);
+			if (uploaded.error) {
+				toast.warning(uploaded.error);
+				failed = true;
+				uploads = uploads.map((entry) =>
+					entry.itemId === itemId ? { ...entry, status: 'error', error: uploaded.error } : entry
+				);
+				return;
+			}
 
 			const item: Item = {
 				...pending,
@@ -197,7 +214,7 @@
 		} catch (error) {
 			toast.error(`${error}`);
 		} finally {
-			uploads = uploads.filter((entry) => entry.itemId !== itemId);
+			if (!failed) uploads = uploads.filter((entry) => entry.itemId !== itemId);
 		}
 	}
 
@@ -219,7 +236,7 @@
 					? `/c/${item.id}`
 					: null;
 	const canOpen = (item: Item) =>
-		item.status !== 'uploading' &&
+		!['uploading', 'error'].includes(item.status ?? '') &&
 		(!!pageOf(item) || ['file', 'collection'].includes(item.type ?? 'file'));
 
 	function open(item: Item) {
@@ -360,18 +377,24 @@
 				</div>
 			{/if}
 		</div>
+	{:else if query.trim() && !shown.length}
+		<div
+			class="flex h-full items-center justify-center px-6 pb-16 text-sm text-base-500 dark:text-base-400"
+		>
+			{$i18n.t('No results found')}
+		</div>
 	{:else}
 		<ul class="scrollbar-hidden h-full overflow-y-auto px-3" aria-label={$i18n.t('Knowledge')}>
-			{#each items as item (keyOf(item))}
+			{#each shown as item (keyOf(item))}
 				{@const busy = item.status === 'uploading' || removing.has(keyOf(item))}
 				<li
 					class="flex items-center gap-2.5 rounded-xl px-3 py-1.5 transition-colors hover:bg-base-50 dark:hover:bg-base-850/50"
 				>
 					<button
 						type="button"
-						class="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-default"
+						class="flex min-w-0 flex-1 items-center gap-2.5 text-start disabled:cursor-default"
 						disabled={!canOpen(item)}
-						title={item.description || item.name || item.id || ''}
+						title={item.error || item.description || item.name || item.id || ''}
 						on:click={() => open(item)}
 					>
 						<span class="shrink-0 text-base-400 dark:text-base-500">
@@ -402,6 +425,8 @@
 					<span class="shrink-0 text-[0.6875rem] tabular-nums text-base-400 dark:text-base-500">
 						{#if item.status === 'uploading'}
 							{$i18n.t('Uploading')}
+						{:else if item.status === 'error'}
+							{$i18n.t('Failed')}
 						{:else if (item.type ?? 'file') === 'file' && item.size}
 							{formatFileSize(item.size)}
 						{:else}

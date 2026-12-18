@@ -194,7 +194,11 @@ export const updateFolderIsExpandedById = async (
 	return res;
 };
 
-export const updateFolderParentIdById = async (token: string, id: string, parentId?: string) => {
+export const updateFolderParentIdById = async (
+	token: string,
+	id: string,
+	parentId?: string | null
+) => {
 	let error = null;
 
 	const res = await fetch(`${WEBUI_API_BASE_URL}/folders/${id}/update/parent`, {
@@ -323,33 +327,6 @@ export const updateFolderAccessById = async (
 	return res;
 };
 
-export const getSharedFolders = async (token: string) => {
-	let error = null;
-
-	const res = await fetch(`${WEBUI_API_BASE_URL}/folders/shared`, {
-		method: 'GET',
-		headers: {
-			Accept: 'application/json',
-			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
-		}
-	})
-		.then(async (res) => {
-			if (!res.ok) throw await res.json();
-			return res.json();
-		})
-		.catch((err) => {
-			error = err.detail;
-			return [];
-		});
-
-	if (error) {
-		throw error;
-	}
-
-	return res;
-};
-
 export type ChatParticipant = {
 	id: string;
 	name: string | null;
@@ -445,11 +422,33 @@ export const getFolderUsers = async (token: string, id: string, signal?: AbortSi
 	return res;
 };
 
-export const getFolderNotes = async (token: string, id: string, page: number = 1) => {
+export type FolderLibraryItem = {
+	type: 'note' | 'canvas' | 'artifact';
+	id: string;
+	user_id: string;
+	title: string;
+	data: any;
+	meta: any;
+	folder_id: string | null;
+	tags: any[];
+	user: { id: string; name: string } | null;
+	write_access: boolean;
+	created_at: number;
+	updated_at: number;
+};
+
+/** The folder's first `limit` notes, canvases and artifacts, last changed first. */
+export const getFolderLibrary = async (
+	token: string,
+	id: string,
+	limit: number,
+	query: string = ''
+): Promise<{ items: FolderLibraryItem[]; total: number }> => {
 	let error = null;
 
+	const params = new URLSearchParams({ limit: String(limit), ...(query ? { query } : {}) });
 	const res = await fetch(
-		`${WEBUI_API_BASE_URL}/folders/${encodeURIComponent(id)}/notes?page=${page}`,
+		`${WEBUI_API_BASE_URL}/folders/${encodeURIComponent(id)}/library?${params}`,
 		{
 			method: 'GET',
 			headers: {
@@ -464,7 +463,7 @@ export const getFolderNotes = async (token: string, id: string, page: number = 1
 			return res.json();
 		})
 		.catch((err) => {
-			error = err.detail;
+			error = err?.detail ?? err;
 			console.error(err);
 			return null;
 		});

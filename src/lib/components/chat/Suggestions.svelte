@@ -9,6 +9,8 @@
 
 	export let suggestionPrompts = [];
 	export let className = '';
+	/** Take the height there is instead of one of its own. */
+	export let fill = false;
 	export let inputValue = '';
 	export let onSelect = () => {};
 
@@ -82,7 +84,7 @@
 </div>
 
 <!-- CUSTOM: suggestions shown as cards (SuggestionCards); filtering above is unchanged -->
-<div class="min-h-36 w-full">
+<div class="{fill ? 'min-h-0 flex-1' : 'min-h-36'} w-full">
 	{#if filteredPrompts.length > 0}
 		<SuggestionCards prompts={filteredPrompts} {onSelect} />
 	{/if}

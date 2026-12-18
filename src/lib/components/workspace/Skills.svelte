@@ -7,6 +7,7 @@
 	import CommentsDropdown from '$lib/components/comments/CommentsDropdown.svelte';
 	import type { CommentsRequest } from '$lib/components/comments/CommentsPanel.svelte';
 	let listElement: HTMLElement;
+	let searchInput: HTMLInputElement;
 	let comments: CommentsRequest | null = null;
 	import { v4 as uuidv4 } from 'uuid';
 	import WorkspaceAccessModal from './common/WorkspaceAccessModal.svelte';
@@ -20,15 +21,16 @@
 
 	dayjs.extend(relativeTime);
 
-	import { onMount, getContext, tick, onDestroy } from 'svelte';
+	import { onMount, getContext, onDestroy } from 'svelte';
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
-	const { workspaceActions, workspaceCounts } = getContext<WorkspaceContext>('workspace');
+	const { workspaceCounts } = getContext<WorkspaceContext>('workspace');
 
 	import { WEBUI_NAME, user, skills as _skills } from '$lib/stores';
 
 	import {
 		getSkills,
 		getSkillItems,
+		getSkillOwners,
 		exportSkills,
 		deleteSkillById,
 		toggleSkillById
@@ -37,16 +39,21 @@
 	import TagInput from '$lib/components/common/Tags/TagInput.svelte';
 
 	import Tooltip from '../common/Tooltip.svelte';
+	import FilterMenu, {
+		workspaceSections,
+		type WorkspaceFilters
+	} from '$lib/components/workspace/common/FilterMenu.svelte';
+	import FilterChips from '$lib/components/workspace/common/FilterChips.svelte';
+	import SplitCreateButton from '$lib/components/common/SplitCreateButton.svelte';
 	import ProfilePreview from '$lib/components/channel/Messages/Message/ProfilePreview.svelte';
 	import ProfileImage from '$lib/components/chat/Messages/ProfileImage.svelte';
 	import ConfirmDialog from '../common/ConfirmDialog.svelte';
 	import DeleteConfirmDialog from '$lib/components/common/ConfirmDialog.svelte';
 	import EllipsisHorizontal from '../icons/EllipsisHorizontal.svelte';
 	import GarbageBin from '../icons/GarbageBin.svelte';
-	import Search from '../icons/Search.svelte';
+	import Icon from '$lib/components/chat/FileNav/Icon.svelte';
 	import XMark from '../icons/XMark.svelte';
 	import Spinner from '../common/Spinner.svelte';
-	import ViewSelector from './common/ViewSelector.svelte';
 	import Badge from '$lib/components/common/Badge.svelte';
 	import Switch from '../common/Switch.svelte';
 	import SkillMenu from './Skills/SkillMenu.svelte';
@@ -110,74 +117,79 @@
 	let filteredItems = null;
 	let total = null;
 
-	let tagsContainerElement: HTMLDivElement;
-	let viewOption = '';
-	$: hasFilters = Boolean(query || viewOption);
+	let owners: { id: string; name: string }[] = [];
+	let filters: WorkspaceFilters = { viewOption: '', permission: '', owners: [], tags: [] };
+	let filterMenu: FilterMenu;
+	$: filterSections = workspaceSections($i18n, $user?.id, filters, owners, null, (change) => {
+		filters = { ...filters, ...change };
+		page = 1;
+	});
+	$: hasFilters = Boolean(
+		query || filters.viewOption || filters.permission || filters.owners.length
+	);
 
 	let sortKey = 'updated_at';
 	let sortDirection = 'desc';
 	let openSkillMenuId: string | null = null;
 	let page = 1;
 
-	$: if (loaded) {
-		workspaceActions.set([
-			{
-				id: 'skills-new',
-				label: $i18n.t('Create'),
-				href: '/workspace/skills/create',
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills
+	$: createActions = [
+		{
+			id: 'skills-new',
+			label: $i18n.t('Create'),
+			href: '/workspace/skills/create',
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills
+		},
+		{
+			id: 'skills-import',
+			label: $i18n.t('Import'),
+			onClick: () => importInputElement?.click(),
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_import
+		},
+		{
+			id: 'skills-import-url',
+			label: $i18n.t('Import from URL'),
+			onClick: () => {
+				showImportFromLink = true;
 			},
-			{
-				id: 'skills-import',
-				label: $i18n.t('Import'),
-				onClick: () => importInputElement?.click(),
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_import
+			visible: $user?.role === 'admin'
+		},
+		{
+			id: 'skills-import-folder',
+			label: $i18n.t('Import folder'),
+			onClick: () => folderImportInput?.click(),
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_import
+		},
+		{
+			id: 'skills-export-zip',
+			label: $i18n.t('Export ZIP'),
+			onClick: async () => {
+				try {
+					saveAs(await exportSkillBundle(localStorage.token, 'zip'), 'skills.zip');
+				} catch (error) {
+					toast.error(skillError(error));
+				}
 			},
-			{
-				id: 'skills-import-url',
-				label: $i18n.t('Import from URL'),
-				onClick: () => {
-					showImportFromLink = true;
-				},
-				visible: $user?.role === 'admin'
-			},
-			{
-				id: 'skills-import-folder',
-				label: $i18n.t('Import folder'),
-				onClick: () => folderImportInput?.click(),
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_import
-			},
-			{
-				id: 'skills-export-zip',
-				label: $i18n.t('Export ZIP'),
-				onClick: async () => {
-					try {
-						saveAs(await exportSkillBundle(localStorage.token, 'zip'), 'skills.zip');
-					} catch (error) {
-						toast.error(skillError(error));
-					}
-				},
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_export
-			},
-			{
-				id: 'skills-export',
-				label: $i18n.t('Export JSON'),
-				onClick: async () => {
-					const _skills = await exportSkills(localStorage.token).catch((error) => {
-						toast.error(`${error}`);
-						return null;
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_export
+		},
+		{
+			id: 'skills-export',
+			label: $i18n.t('Export JSON'),
+			onClick: async () => {
+				const _skills = await exportSkills(localStorage.token).catch((error) => {
+					toast.error(`${error}`);
+					return null;
+				});
+				if (_skills) {
+					let blob = new Blob([JSON.stringify(_skills)], {
+						type: 'application/json'
 					});
-					if (_skills) {
-						let blob = new Blob([JSON.stringify(_skills)], {
-							type: 'application/json'
-						});
-						saveAs(blob, `skills-export-${Date.now()}.json`);
-					}
-				},
-				visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_export
-			}
-		]);
-	}
+					saveAs(blob, `skills-export-${Date.now()}.json`);
+				}
+			},
+			visible: $user?.role === 'admin' || $user?.permissions?.workspace?.skills_export
+		}
+	];
 
 	const loadSkillItems = async () => {
 		if (!loaded) return;
@@ -191,11 +203,13 @@
 			const res = await getSkillItems(
 				localStorage.token,
 				query,
-				viewOption,
+				filters.viewOption,
 				page,
 				sortKey,
 				sortDirection,
-				signal
+				signal,
+				filters.owners,
+				filters.permission
 			).catch((error) => {
 				if (!signal.aborted) toast.error(`${error}`);
 				return null;
@@ -207,6 +221,7 @@
 				filteredItems = res.items;
 				total = res.total;
 				workspaceCounts.update((counts) => ({ ...counts, skills: total }));
+				owners = await getSkillOwners(localStorage.token).catch(() => owners);
 			}
 		} catch (err) {
 			console.error(err);
@@ -229,7 +244,7 @@
 	$: if (
 		loaded &&
 		page &&
-		viewOption !== undefined &&
+		filters !== undefined &&
 		sortKey !== undefined &&
 		sortDirection !== undefined
 	) {
@@ -243,6 +258,7 @@
 			sortKey = key;
 			sortDirection = key === 'updated_at' ? 'desc' : 'asc';
 		}
+		page = 1;
 	};
 
 	const openSkill = (skill) => {
@@ -295,7 +311,7 @@
 	};
 
 	onMount(async () => {
-		viewOption = localStorage?.workspaceViewOption || '';
+		filters = { ...filters, viewOption: localStorage?.workspaceViewOption || '' };
 		loaded = true;
 
 		let keyboardFocusedElement: Element | null = null;
@@ -404,13 +420,24 @@
 	/>
 
 	<div bind:this={listElement} class="space-y-0">
-		<div class="flex h-8 w-full items-center gap-2">
-			<div class="flex min-w-0 flex-1">
-				<div class=" self-center ml-1 mr-3">
-					<Search className="size-3.5" />
-				</div>
+		<div class="flex h-8 w-full items-center gap-2 pb-1">
+			<div class="sr-only" aria-live="polite" aria-atomic="true">
+				{#if hasFilters && total !== null}
+					{total === 0
+						? $i18n.t('No skills found')
+						: total === 1
+							? $i18n.t('1 item')
+							: $i18n.t('{{count}} items', { count: total })}
+				{/if}
+			</div>
+			<!-- The same search as the Tasks and Chats lists. -->
+			<label
+				class="flex h-full min-w-0 flex-1 items-center gap-2 px-1 text-base-400 dark:text-base-500"
+			>
+				<Icon name="search" class="size-3.5 shrink-0" />
 				<input
-					class=" w-full text-sm pr-4 py-1 rounded-r-xl outline-hidden bg-transparent"
+					bind:this={searchInput}
+					class="min-w-0 flex-1 bg-transparent text-[0.8125rem] text-base-800 outline-hidden placeholder:text-base-400 dark:text-base-100 dark:placeholder:text-base-500"
 					data-focus-fallback
 					bind:value={query}
 					on:input={handleSearchInput}
@@ -418,46 +445,33 @@
 					placeholder={$i18n.t('Search Skills')}
 				/>
 				{#if query}
-					<div class="self-center pl-1.5 translate-y-[0.5px] rounded-l-xl bg-transparent">
-						<button
-							class="py-0.5 rounded-full transition hover:text-base-900 dark:hover:text-base-100 text-base-500 dark:text-base-400 px-0"
-							aria-label={$i18n.t('Clear search')}
-							on:click={() => {
-								query = '';
-								handleSearchInput();
-							}}
-						>
-							<XMark className="size-3" strokeWidth="2" />
-						</button>
-					</div>
-				{/if}
-			</div>
-
-			<div
-				class="flex max-w-[55%] shrink-0 overflow-x-auto scrollbar-none"
-				bind:this={tagsContainerElement}
-				on:wheel={(e) => {
-					if (e.deltaY !== 0) {
-						e.preventDefault();
-						e.currentTarget.scrollLeft += e.deltaY;
-					}
-				}}
-			>
-				<div
-					class="flex w-fit gap-0.5 text-center text-sm rounded-full bg-transparent whitespace-nowrap"
-				>
-					<ViewSelector
-						bind:value={viewOption}
-						align="end"
-						onChange={async (value) => {
-							localStorage.workspaceViewOption = value;
-							page = 1;
-							await tick();
+					<button
+						type="button"
+						class="flex size-4 shrink-0 items-center justify-center rounded-full hover:text-base-700 dark:hover:text-base-200"
+						aria-label={$i18n.t('Clear search')}
+						on:mousedown|preventDefault
+						on:click={() => {
+							query = '';
+							handleSearchInput();
+							searchInput?.focus();
 						}}
-					/>
-				</div>
+					>
+						<XMark className="size-3" strokeWidth="2" />
+					</button>
+				{/if}
+			</label>
+
+			<div class="flex shrink-0 items-center gap-1">
+				<FilterMenu bind:this={filterMenu} sections={filterSections} />
+				<SplitCreateButton actions={createActions} />
 			</div>
 		</div>
+
+		<FilterChips
+			sections={filterSections}
+			onOpen={() => filterMenu?.open()}
+			onClear={() => filterMenu?.focus()}
+		/>
 
 		{#if filteredItems === null}
 			<div class="w-full h-full flex justify-center items-center my-16 mb-24">
@@ -466,10 +480,10 @@
 		{:else if (filteredItems ?? []).length !== 0}
 			<div class="@container">
 				<div
-					class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_9.5rem] @max-[36rem]:gap-x-2 min-h-6 text-xs text-base-500 dark:text-base-400"
+					class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]:gap-x-2 min-h-6 text-xs text-base-500 dark:text-base-400"
 				>
 					<button
-						class="flex min-w-0 flex-1 items-center gap-1 py-0.5 text-left"
+						class="flex min-w-0 flex-1 items-center gap-1 py-0.5 text-start"
 						type="button"
 						on:click={() => setSortKey('name')}
 					>
@@ -486,7 +500,7 @@
 					<div class="@max-[48rem]:hidden">{$i18n.t('Owner')}</div>
 
 					<button
-						class="@max-[36rem]:hidden flex min-w-0 items-center gap-1 py-0.5 text-left"
+						class="@max-[36rem]:hidden flex min-w-0 items-center gap-1 py-0.5 text-start"
 						type="button"
 						on:click={() => setSortKey('updated_at')}
 					>
@@ -505,7 +519,7 @@
 				<div class="grid gap-y-0.5">
 					{#each filteredItems as skill (skill.id)}
 						<div
-							class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_9.5rem] @max-[36rem]:gap-x-2 min-h-12 rounded-lg py-1.5 hover:bg-base-1000/[0.03] dark:hover:bg-base-0/[0.03] group cursor-pointer text-left"
+							class="grid grid-cols-[minmax(0,1fr)_9rem_8rem_9.5rem] items-center gap-x-4 px-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_7rem_9.5rem] @max-[48rem]:gap-x-3 @max-[36rem]:grid-cols-[minmax(0,1fr)_auto] @max-[36rem]:gap-x-2 min-h-12 rounded-lg py-1.5 hover:bg-base-1000/[0.03] dark:hover:bg-base-0/[0.03] group cursor-pointer text-start"
 							role="presentation"
 							on:click={(e) => {
 								if (shouldIgnoreRowClick(e.target)) return;
@@ -634,7 +648,7 @@
 														class="flex size-6 items-center justify-center rounded-lg text-base-400 transition dark:text-base-500"
 														type="button"
 														data-focus-row={skill.id}
-														aria-label={$i18n.t('Skill Menu')}
+														aria-label={$i18n.t('More')}
 														on:click={(e) => {
 															e.preventDefault();
 															e.stopPropagation();

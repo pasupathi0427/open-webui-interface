@@ -3,7 +3,7 @@
 	// .claude/ref-html "Appearance" panel). Every change saves and applies immediately.
 	import { getContext } from 'svelte';
 
-	import { config, settings, theme } from '$lib/stores';
+	import { settings, theme } from '$lib/stores';
 	import { setThemeMode } from '$lib/utils/themeMode';
 	import {
 		DEFAULT_APP_THEME,
@@ -41,10 +41,8 @@
 			label: 'Karix',
 			c: ['#040D2B', '#EEF1FB', '#10215A', '#06133A', '#1D3373'],
 			acc: KARIX_ACCENT
-		},
-		...($config?.features?.enable_easter_eggs
-			? [{ id: 'her', label: 'Her', c: ['#F6E7E0', '#983724', '#FFFFFF', '#FFFFFF', '#ECD5CC'] }]
-			: [])
+		}
+		// Her removed: upstream dropped the theme in v0.14.1
 	] as Mode[];
 	$: currentMode = $theme ?? 'system';
 

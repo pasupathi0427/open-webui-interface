@@ -28,21 +28,53 @@ export const startsNew = (target?: AutomationTarget | null) =>
 export const repliesInThread = (target?: AutomationTarget | null) =>
 	target?.reply_in_thread !== false;
 
+export type AutomationSchedule = {
+	type: 'schedule';
+	rrule: string;
+};
+
 export type AutomationWebhook = {
+	type: 'webhook';
 	/** Set by the server. */
 	token?: string | null;
 	allow_get?: boolean;
 };
 
-export type AutomationData = {
+export type AutomationTrigger = AutomationSchedule | AutomationWebhook;
+
+export type AutomationPromptAction = {
+	type: 'prompt';
 	prompt: string;
 	model_id: string;
-	/** Empty: no schedule. */
-	rrule: string;
-	machine?: AutomationMachineConfig;
-	terminal?: AutomationMachineConfig; // former name of machine, on automations saved before the rename
+	machine?: AutomationMachineConfig | null;
 	target?: AutomationTarget | null;
-	webhook?: AutomationWebhook | null;
+};
+
+/** A tool a code action calls, as `call_tool(namespace, name, ...)`. */
+export type AutomationTool = {
+	namespace: string;
+	name: string;
+	source: Record<string, any>;
+};
+
+/** Python run without a model on every trigger; a prompt it sends goes to `target` with `model_id`. */
+export type AutomationCodeAction = {
+	type: 'code';
+	code: string;
+	args?: any;
+	model_id: string;
+	machine?: AutomationMachineConfig | null;
+	target?: AutomationTarget | null;
+	/** Set by the server. */
+	tools: AutomationTool[];
+};
+
+export type AutomationAction = AutomationPromptAction | AutomationCodeAction;
+
+export type AutomationData = {
+	/** Empty: run manually only. */
+	triggers: AutomationTrigger[];
+	action: AutomationAction;
 	notify?: boolean; // CUSTOM: "Notify me" — successful runs go to the owner's Inbox
 };
 
@@ -55,10 +87,12 @@ export const getRunVariables = (prompt: string): Record<string, any> =>
 		Object.entries(extractInputVariables(prompt)).filter(([name]) => !BUILTIN_VARIABLE.test(name))
 	);
 
-export const getAutomationHookUrl = (automation: { id: string; data: AutomationData }) =>
-	automation.data.webhook?.token
-		? `${window.location.origin}${WEBUI_API_BASE_URL}/automations/hooks/${automation.id}/${automation.data.webhook.token}`
+export const getAutomationHookUrl = (automation: { id: string; data: AutomationData }) => {
+	const webhook = automation.data.triggers.find((trigger) => trigger.type === 'webhook');
+	return webhook?.type === 'webhook' && webhook.token
+		? `${window.location.origin}${WEBUI_API_BASE_URL}/automations/hooks/${automation.id}/${webhook.token}`
 		: '';
+};
 
 export type AutomationForm = {
 	name: string;
@@ -71,6 +105,8 @@ export type AutomationForm = {
 		webhook?: string;
 	};
 	is_active?: boolean;
+	/** Epoch nanoseconds; it never runs after this. */
+	expires_at?: number | null;
 };
 
 export type AutomationRunModel = {
@@ -79,6 +115,8 @@ export type AutomationRunModel = {
 	chat_id: string | null;
 	status: string;
 	error: string | null;
+	/** What a code run printed, then what it returned as JSON. */
+	output: string | null;
 	created_at: number;
 };
 
@@ -92,6 +130,9 @@ export type AutomationResponse = {
 	is_active: boolean;
 	last_run_at: number | null;
 	next_run_at: number | null;
+	expires_at?: number | null;
+	/** A code action's state between runs. */
+	state?: any;
 
 	created_at: number;
 	updated_at: number;
@@ -149,7 +190,8 @@ export const getAutomationItems = async (
 	page: number,
 	folder_id?: string | null,
 	/** 'all' is yours plus those shared with you directly. */
-	view: 'all' | 'mine' | 'shared' = 'all'
+	view: 'all' | 'mine' | 'shared' = 'all',
+	ownerIds: string[] = []
 ): Promise<{ items: AutomationResponse[]; total: number }> => {
 	let error = null;
 
@@ -160,6 +202,7 @@ export const getAutomationItems = async (
 	if (view !== 'all') {
 		searchParams.append('view', view);
 	}
+	for (const owner of ownerIds) searchParams.append('owner_ids', owner);
 	if (status && status !== 'all') {
 		searchParams.append('status', status);
 	}
@@ -171,6 +214,34 @@ export const getAutomationItems = async (
 	}
 
 	const res = await fetch(`${WEBUI_API_BASE_URL}/automations/list?${searchParams.toString()}`, {
+		method: 'GET',
+		headers: {
+			Accept: 'application/json',
+			'Content-Type': 'application/json',
+			authorization: `Bearer ${token}`
+		}
+	})
+		.then(async (res) => {
+			if (!res.ok) throw await res.json();
+			return res.json();
+		})
+		.catch((err) => {
+			error = err.detail;
+			console.error(err);
+			return null;
+		});
+
+	if (error) {
+		throw error;
+	}
+
+	return res;
+};
+
+export const getAutomationOwners = async (token: string) => {
+	let error = null;
+
+	const res = await fetch(`${WEBUI_API_BASE_URL}/automations/owners`, {
 		method: 'GET',
 		headers: {
 			Accept: 'application/json',
@@ -403,21 +474,23 @@ export const getAutomationRuns = async (
 	id: string,
 	skip: number = 0,
 	limit: number = 50,
-	direction: 'asc' | 'desc' = 'desc'
+	direction: 'asc' | 'desc' = 'desc',
+	query: string = '',
+	status: '' | 'success' | 'error' = ''
 ) => {
 	let error = null;
 
-	const res = await fetch(
-		`${WEBUI_API_BASE_URL}/automations/${id}/runs?skip=${skip}&limit=${limit}&direction=${direction}`,
-		{
-			method: 'GET',
-			headers: {
-				Accept: 'application/json',
-				'Content-Type': 'application/json',
-				authorization: `Bearer ${token}`
-			}
+	const params = new URLSearchParams({ skip: `${skip}`, limit: `${limit}`, direction });
+	if (query) params.set('query', query);
+	if (status) params.set('status', status);
+	const res = await fetch(`${WEBUI_API_BASE_URL}/automations/${id}/runs?${params}`, {
+		method: 'GET',
+		headers: {
+			Accept: 'application/json',
+			'Content-Type': 'application/json',
+			authorization: `Bearer ${token}`
 		}
-	)
+	})
 		.then(async (res) => {
 			if (!res.ok) throw await res.json();
 			return res.json();
@@ -433,6 +506,27 @@ export const getAutomationRuns = async (
 	}
 
 	return res;
+};
+
+/** The last run of an automation of yours, and what it answered in its chat. */
+export type AutomationResult = {
+	name: string;
+	status: string | null;
+	chat_id: string | null;
+	/** Epoch seconds. */
+	created_at: number | null;
+	content: string | null;
+};
+
+export const getAutomationResult = async (token: string, id: string): Promise<AutomationResult> => {
+	const res = await fetch(`${WEBUI_API_BASE_URL}/automations/${id}/result`, {
+		headers: {
+			Accept: 'application/json',
+			authorization: `Bearer ${token}`
+		}
+	});
+	if (!res.ok) throw await res.json();
+	return res.json();
 };
 
 /** An automation listed in a folder, with what the viewer may do with it. */

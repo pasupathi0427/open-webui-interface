@@ -118,7 +118,7 @@ def test_router_picks_client_by_api_format(monkeypatch, decisions_extra, expecte
 
     decisions = {'api_base_url': 'https://spark/v1', 'model': 'gpt-6-luna', 'api_key': 'k', **decisions_extra}
     scores = asyncio.run(
-        router_models.score_routes_with_decisions(decisions, {'route_0': {'condition': 'Jira?'}}, [], None)
+        router_models.score_routes_with_decisions(None, decisions, {'route_0': {'condition': 'Jira?'}}, [], None)
     )
     assert scores == {'route_0': 0.7}
     assert calls == [(expected, 'gpt-6-luna', 'https://spark/v1', 'k')]

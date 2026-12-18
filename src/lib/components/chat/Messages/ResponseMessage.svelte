@@ -40,7 +40,8 @@
 		formatMessageTimestampFull,
 		removeDetails,
 		removeAllDetails,
-		isInternalMessage
+		isInternalMessage,
+		autoResizeTextarea
 	} from '$lib/utils';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 	import { resolveLocalizedModelName } from '$lib/utils/localizedContent';
@@ -65,6 +66,7 @@
 	import ContentRenderer from './ContentRenderer.svelte';
 	import ContextCompactionLabel from './ContextCompactionLabel.svelte';
 	import SubagentResultRow from './SubagentResultRow.svelte';
+	import ProcessResultRow from './ProcessResultRow.svelte';
 	import ChatMessageRow from './ChatMessageRow.svelte';
 	import TimerRow from './TimerRow.svelte';
 	import { KokoroWorker } from '$lib/workers/KokoroWorker';
@@ -134,7 +136,7 @@
 			usage?: unknown;
 		};
 		annotation?: { type: string; rating: number };
-		meta?: { response_ended_at?: number };
+		meta?: { response_started_at?: number; response_ended_at?: number };
 	}
 
 	export let chatId = '';
@@ -213,7 +215,8 @@
 	export let editCodeBlock = true;
 	export let topPadding = false;
 	export let onInsertToNote: ((content: string) => void) | null = null;
-	export let onOpenArtifacts: ((code?: string) => void) | null = null;
+	export let onOpenPreview: ((code?: string) => void) | null = null;
+	export let onOpenPath: ((path: string, modelId?: string) => void) | null = null;
 
 	let citationsElement: HTMLDivElement;
 
@@ -258,6 +261,7 @@
 
 	let loadingSpeech = false;
 	let speakAbort: AbortController | null = null;
+	let getVoicesLoop: ReturnType<typeof setInterval> | undefined;
 
 	let showRateComment = false;
 
@@ -277,6 +281,7 @@
 	const stopAudio = () => {
 		speakAbort?.abort();
 		speakAbort = null;
+		clearInterval(getVoicesLoop);
 
 		try {
 			speechSynthesis.cancel();
@@ -310,7 +315,7 @@
 
 		if ($config.audio.tts.engine === '' && $settings.audio?.tts?.engine !== 'browser-kokoro') {
 			let voices = [];
-			const getVoicesLoop = setInterval(() => {
+			getVoicesLoop = setInterval(() => {
 				voices = speechSynthesis.getVoices();
 				if (voices.length > 0) {
 					clearInterval(getVoicesLoop);
@@ -466,13 +471,7 @@
 		await tick();
 
 		if (!editedOutput && editTextAreaElement) {
-			const messagesContainer = document.getElementById('messages-container');
-			const savedScrollTop = messagesContainer?.scrollTop ?? 0;
-
-			editTextAreaElement.style.height = '';
-			editTextAreaElement.style.height = `${editTextAreaElement.scrollHeight}px`;
-
-			if (messagesContainer) messagesContainer.scrollTop = savedScrollTop;
+			autoResizeTextarea(editTextAreaElement);
 			editTextAreaElement?.focus({ preventScroll: true });
 		}
 	};
@@ -738,6 +737,8 @@
 	});
 
 	onDestroy(() => {
+		clearInterval(getVoicesLoop);
+
 		if (buttonsContainerElement) {
 			buttonsContainerElement.removeEventListener('wheel', buttonsWheelHandler);
 		}
@@ -760,7 +761,7 @@
 	<div
 		class=" flex w-full message-{message.id}"
 		id="message-{message.id}"
-		dir={$settings.chatDirection}
+		dir={$settings?.chatDirection === 'auto' ? undefined : $settings?.chatDirection}
 		style="scroll-margin-top: 3rem;"
 	>
 		<!-- CUSTOM: model logo / name shown only when the admin enables them (default off) -->
@@ -768,12 +769,12 @@
 			<div class={`shrink-0 ltr:mr-2 rtl:ml-2 hidden @lg:flex mt-0.5 `}>
 				<ProfileImage
 					src={`${WEBUI_API_BASE_URL}/models/model/profile/image?id=${model?.id ?? message.model}&lang=${$i18n.language}&theme=${$brandVariant}&v=${model?.info?.updated_at}`}
-					className={'size-7 assistant-message-profile-image'}
+					className={'size-6 assistant-message-profile-image rounded-lg!'}
 				/>
 			</div>
 		{/if}
 
-		<div class="flex-auto w-0 pl-1 relative">
+		<div class="flex-auto w-0 ps-1 relative">
 			{#if !compactPreview && $config?.features?.enable_response_model_name}
 				<Name>
 					<Tooltip content={localizedModelName} placement="top-start">
@@ -795,6 +796,8 @@
 					<TimerRow content={parentMessage.content} />
 				{:else if parentMessage.meta.type === 'message'}
 					<ChatMessageRow content={parentMessage.content} />
+				{:else if parentMessage.meta.type === 'process'}
+					<ProcessResultRow content={parentMessage.content} />
 				{:else}
 					<SubagentResultRow content={parentMessage.content} />
 				{/if}
@@ -812,10 +815,7 @@
 						{/if}
 
 						{#if message?.files && message.files?.filter( (f) => ['image', 'video', 'file'].includes(f.type) ).length > 0}
-							<div
-								class="my-1 w-full flex overflow-x-auto gap-2 flex-wrap"
-								dir={$settings?.chatDirection ?? 'auto'}
-							>
+							<div class="my-1 w-full flex overflow-x-auto gap-2 flex-wrap">
 								{#each message.files.filter( (f) => ['image', 'video', 'file'].includes(f.type) ) as file}
 									<div>
 										{#if file.type === 'image' || (file?.content_type ?? '').startsWith('image/')}
@@ -893,16 +893,10 @@
 										class=" bg-transparent outline-hidden focus-visible:outline-none! w-full resize-none text-[0.90625rem]"
 										bind:value={editedContent}
 										on:input={(e) => {
-											const messagesContainer = document.getElementById('messages-container');
-											const savedScrollTop = messagesContainer?.scrollTop ?? 0;
-											const textarea = e.currentTarget;
-
-											textarea.style.height = '';
-											textarea.style.height = `${textarea.scrollHeight}px`;
-
-											if (messagesContainer) messagesContainer.scrollTop = savedScrollTop;
+											autoResizeTextarea(e.currentTarget);
 										}}
 										on:keydown={(e) => {
+											if (e.isComposing || e.keyCode === 229) return;
 											if (e.key === 'Escape') {
 												cancelEditMessage();
 											}
@@ -969,13 +963,16 @@
 							id="response-content-container"
 						>
 							{#if message.error !== true}
-								<!-- Mount before the first chunk so artifact detection can recognize new content. -->
+								<!-- Mount before the first chunk so preview detection can recognize new content. -->
 								<!-- always show message contents even if there's an error -->
 								<!-- unless message.error === true which is legacy error handling, where the error message is stored in message.content -->
 								<ContentRenderer
 									id={`${chatId}-${message.id}`}
 									{chatId}
-									{onOpenArtifacts}
+									{onOpenPreview}
+									onOpenPath={onOpenPath && !readOnly && !compactPreview
+										? (path) => onOpenPath?.(path, message.model)
+										: null}
 									messageId={message.id}
 									content={message.content ?? ''}
 									output={message.output}
@@ -993,16 +990,20 @@
 									allowEmbeds={!readOnly}
 									allowToolApproval={allowToolApproval &&
 										(!message.user_id || message.user_id === $user?.id)}
+									responseStartedAt={message?.meta?.response_started_at ??
+										message?.timestamp ??
+										null}
+									responseEndedAt={message?.meta?.response_ended_at ?? null}
 									{model}
 									onTaskClick={async (e) => {
 										console.log(e);
 									}}
 									{onToolCallResolved}
-									onSourceClick={async (id) => {
+									onSourceClick={async (id, claim) => {
 										console.log(id);
 
 										if (citationsElement) {
-											citationsElement?.showSourceModal(id);
+											citationsElement?.showSourceModal(id, claim);
 										}
 									}}
 									onSetInputText={(text) => {
@@ -1037,7 +1038,7 @@
 							{#if !compacting && !message.done && !message.error && hasResponseContent}
 								<div class="text-[0.90625rem] leading-relaxed">
 									<span
-										class="inline-block w-[0.125rem] h-3.5 bg-base-400 dark:bg-base-500 ml-0.5 animate-cursor-pulse align-text-bottom"
+										class="inline-block w-[0.125rem] h-3.5 bg-base-400 dark:bg-base-500 ms-0.5 animate-cursor-pulse align-text-bottom"
 									></span>
 								</div>
 							{:else if !compacting && !message.done && !message.error && !hasVisibleStatus}
@@ -1075,7 +1076,7 @@
 						>
 							<time
 								datetime={new Date(responseTimestamp * 1000).toISOString()}
-								class="ml-1 shrink-0 whitespace-nowrap text-[0.6875rem] tabular-nums text-base-400 dark:text-base-600 select-none"
+								class="ms-1 shrink-0 whitespace-nowrap text-[0.6875rem] tabular-nums text-base-400 dark:text-base-600 select-none"
 							>
 								{formatMessageTimestamp(responseTimestamp * 1000, $i18n.language)}
 							</time>
@@ -1229,6 +1230,7 @@
 									<Tooltip content={$i18n.t('Read Aloud')} placement="bottom">
 										<button
 											aria-label={$i18n.t('Read Aloud')}
+											aria-pressed={speaking}
 											id="speak-button-{message.id}"
 											class="{isLastMessage || ($settings?.highContrastMode ?? false)
 												? 'visible'
@@ -1437,6 +1439,7 @@
 										<Tooltip content={$i18n.t('Good Response')} placement="bottom">
 											<button
 												aria-label={$i18n.t('Good Response')}
+												aria-pressed={(message?.annotation?.rating ?? '').toString() === '1'}
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
 													? 'visible'
 													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
@@ -1481,6 +1484,7 @@
 										<Tooltip content={$i18n.t('Bad Response')} placement="bottom">
 											<button
 												aria-label={$i18n.t('Bad Response')}
+												aria-pressed={(message?.annotation?.rating ?? '').toString() === '-1'}
 												class="{isLastMessage || ($settings?.highContrastMode ?? false)
 													? 'visible'
 													: 'hover-reveal'} inline-flex size-7 shrink-0 items-center justify-center p-1.5 hover:bg-base-1000/5 dark:hover:bg-base-0/5 rounded-lg {(
@@ -1799,7 +1803,7 @@
 										>
 											<time
 												datetime={new Date(responseTimestamp * 1000).toISOString()}
-												class="hover-reveal ml-1 shrink-0 whitespace-nowrap text-[0.6875rem] tabular-nums text-base-400 dark:text-base-600 select-none"
+												class="hover-reveal ms-1 shrink-0 whitespace-nowrap text-[0.6875rem] tabular-nums text-base-400 dark:text-base-600 select-none"
 											>
 												{formatMessageTimestamp(responseTimestamp * 1000, $i18n.language)}
 											</time>

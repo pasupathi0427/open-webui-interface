@@ -12,7 +12,6 @@ import logging
 import re
 import secrets
 import shlex
-import sys
 import tempfile
 import time
 from collections import deque
@@ -46,8 +45,7 @@ TOKENS = {
 BOOTSTRAP = Path(__file__).with_name('bootstrap.sh').read_text()
 
 # Local ends of SSH tunnels. Unix socket paths max out around 104 characters on macOS, so keep this short.
-# CUSTOM: Windows has no /tmp, which stopped the backend from starting natively (start_windows.bat).
-RUN_DIR = Path(tempfile.mkdtemp(prefix='open-webui-', dir=None if sys.platform == 'win32' else '/tmp'))
+RUN_DIR = Path(tempfile.mkdtemp(prefix='open-webui-', dir='/tmp' if Path('/tmp').is_dir() else None))
 
 
 def describe(error: BaseException) -> str:
@@ -513,7 +511,7 @@ async def provision(
 
         entry = existing or {
             'id': machine_id,
-            'name': name or ('Local' if is_local else target['host']),
+            'name': name or ('My Machine' if is_local else target['host']),
             'url': f'{"local" if is_local else "ssh"}://{machine_id}',
             'auth_type': 'bearer',
             'enabled': True,
