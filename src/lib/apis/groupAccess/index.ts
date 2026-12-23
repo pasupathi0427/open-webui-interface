@@ -21,7 +21,7 @@ const call = async (token: string, groupId: string, body?: object) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		...(body ? { body: JSON.stringify(body) } : {})
 	});

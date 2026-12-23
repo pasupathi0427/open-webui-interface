@@ -931,3 +931,13 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
   - CUSTOM marker counts unchanged in every file upstream touched (app.html +2, the re-applied splash)
   - custom tests: 91 passed, 2 skipped; fresh SQLite migrates to c4f1a8d2e6b7
 - Risk / regression notes: same as the v0.14.1 entry (back up the prod DB first; API-key hashing is one-way)
+
+## [2026-12-23] Fix — 401 on model groups, group Access and Usage after the v0.14.3 upgrade
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Problem: since v0.14.2 browser sign-in is a cookie and `localStorage.token` is empty. Our three custom API clients always sent `authorization: Bearer ${token}`, i.e. `Bearer undefined`; the backend reads the header before the cookie, so every call returned 401 (seen in prod and local: creating a model group as admin).
+- Fix: send the header only when a token exists, like upstream's clients: `...(token && { authorization: `Bearer ${token}` })`
+- Files:
+  - src/lib/apis/modelGroups/index.ts — Admin › Settings › Models › model groups
+  - src/lib/apis/groupAccess/index.ts — Admin › Groups › Access tab
+  - src/lib/apis/usage/index.ts — token usage governance (profile usage card, reset requests, admin Usage)
+- Upstream merge notes: any new custom API client must use the same conditional header (or `getAccessToken()`), never an unconditional Bearer header.

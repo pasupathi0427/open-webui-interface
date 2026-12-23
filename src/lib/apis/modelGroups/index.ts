@@ -28,7 +28,7 @@ const request = async (path: string, token: string, method = 'GET', body?: objec
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		...(body ? { body: JSON.stringify(body) } : {})
 	})
