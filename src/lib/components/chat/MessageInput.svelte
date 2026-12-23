@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getAccessToken } from '$lib/stores/session';
 	import { resolveMachineTarget } from '$lib/apis/machines';
 	import type { MachineContext } from '$lib/types';
 	import { estimateRequestTokens, getContextBreakdown } from '$lib/utils/contextUsage';
@@ -454,7 +455,7 @@
 			text = text.replaceAll('{{USER_LOCATION}}', String(location));
 		}
 
-		const sessionUser = await getSessionUser(localStorage.token);
+		const sessionUser = await getSessionUser(getAccessToken());
 
 		if (text.includes('{{USER_NAME}}')) {
 			const name = sessionUser?.name || 'User';
@@ -556,6 +557,7 @@
 	};
 
 	export const focus = (options: FocusOptions = {}) => {
+		if ($mobile || $voiceCall) return;
 		chatInputElement?.focus(options);
 	};
 
@@ -1070,7 +1072,7 @@
 		try {
 			const server = getFilesystemUploadMachine(machineIdOf(fileItem));
 			const machine = server
-				? resolveMachineTarget(machineIdOf(fileItem), $machines ?? [], localStorage.token, {
+				? resolveMachineTarget(machineIdOf(fileItem), $machines ?? [], getAccessToken(), {
 						chatId: sessionId,
 						modelId: selectedModels[0] ?? null
 					})
@@ -1170,23 +1172,9 @@
 	};
 
 	const recordActions = {
-		record: async () => {
-			try {
-				let stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((err) => {
-					toast.error(
-						$i18n.t(`Permission denied when accessing microphone: {{error}}`, { error: err })
-					);
-					return null;
-				});
-				if (stream) {
-					stream.getTracks().forEach((track) => track.stop());
-					audioRecordingDisplayMedia = false;
-					audioRecording = true;
-				}
-				stream = null;
-			} catch {
-				toast.error($i18n.t('Permission denied when accessing microphone'));
-			}
+		record: () => {
+			audioRecordingDisplayMedia = false;
+			audioRecording = true;
 		},
 		captureAudio: () => {
 			audioRecordingDisplayMedia = true;
@@ -1247,7 +1235,7 @@
 			// Images, and media the models take as is, are also saved to Open WebUI, which sends them to the model.
 			if (isRasterImageContentType(file.type) || isNativeMedia(file.type)) {
 				try {
-					const uploadedMedia = await uploadFile(localStorage.token, file, null, false);
+					const uploadedMedia = await uploadFile(getAccessToken(), file, null, false);
 					if (!uploadedMedia) throw new Error($i18n.t('Failed to upload file.'));
 					fileItem.id = uploadedMedia.id;
 					fileItem.url = uploadedMedia.id;
@@ -1289,7 +1277,7 @@
 				// During the file upload, file content is automatically extracted.
 				// Media every selected model takes as is needs no transcript.
 				const uploadedFile = await uploadFile(
-					localStorage.token,
+					getAccessToken(),
 					file,
 					metadata,
 					process && !isNativeMedia(file.type)
@@ -1604,7 +1592,7 @@
 				const data = JSON.parse(textData);
 				if (data.type === 'chat' && data.id) {
 					// Fetch the chat title so the attachment arrives with a name tag.
-					const chat = await getChatById(localStorage.token, data.id);
+					const chat = await getChatById(getAccessToken(), data.id);
 					if (chat) {
 						const chatItem = {
 							type: 'chat',
@@ -1622,7 +1610,7 @@
 					return;
 				} else if (data.type === 'folder' && data.id) {
 					// Fetch the folder name; an ID alone makes a poor introduction.
-					const folder = await getFolderById(localStorage.token, data.id);
+					const folder = await getFolderById(getAccessToken(), data.id);
 					if (folder) {
 						const folderItem = {
 							type: 'folder',
@@ -1639,7 +1627,7 @@
 					return;
 				} else if (data.type === 'note' && data.id) {
 					// Fetch the note title before introducing it to the conversation.
-					const note = await getNoteById(localStorage.token, data.id);
+					const note = await getNoteById(getAccessToken(), data.id);
 					if (note) {
 						const noteItem = {
 							type: 'note',
@@ -1748,7 +1736,7 @@
 							atSelectedModel = data;
 						}
 
-						focus({ preventScroll: true });
+						chatInputElement?.focus({ preventScroll: true });
 					},
 
 					insertTextHandler: insertTextAtCursor,
@@ -1878,7 +1866,7 @@
 							atSelectedModel = data;
 						}
 
-						focus({ preventScroll: true });
+						chatInputElement?.focus({ preventScroll: true });
 					},
 
 					insertTextHandler: insertTextAtCursor,
@@ -1920,7 +1908,7 @@
 							atSelectedModel = data;
 						}
 
-						focus({ preventScroll: true });
+						chatInputElement?.focus({ preventScroll: true });
 					},
 
 					insertTextHandler: insertTextAtCursor,
@@ -1955,7 +1943,7 @@
 					selectedMachineId,
 					machineSkills,
 					onSelect: (e) => {
-						focus({ preventScroll: true });
+						chatInputElement?.focus({ preventScroll: true });
 					},
 
 					insertTextHandler: insertTextAtCursor,
@@ -1980,7 +1968,7 @@
 					selectedMachineId,
 					machineSkills,
 					onSelect: (e) => {
-						focus({ preventScroll: true });
+						chatInputElement?.focus({ preventScroll: true });
 					},
 
 					insertTextHandler: insertTextAtCursor,
@@ -2531,7 +2519,7 @@
 														}
 
 														const res = await generateAutoCompletion(
-															localStorage.token,
+															getAccessToken(),
 															selectedModelIds.at(0),
 															text,
 															history?.currentId
@@ -3134,8 +3122,9 @@
 												<button
 													aria-label={$i18n.t('Stop')}
 													class="bg-base-0 hover:bg-base-100 text-base-800 dark:bg-base-700 dark:text-base-0 dark:hover:bg-base-800 transition rounded-full p-[0.3125rem]"
-													on:click={() => {
+													on:click={(e) => {
 														stopResponse();
+														if (e.detail === 0) focus();
 													}}
 												>
 													<svg
@@ -3164,31 +3153,8 @@
 															: `${inputId}-voice-input-button`}
 														class=" text-base-600 dark:text-base-300 hover:text-base-700 dark:hover:text-base-200 transition rounded-full p-1.5 self-center me-0.5"
 														type="button"
-														on:click={async () => {
-															try {
-																let stream = await navigator.mediaDevices
-																	.getUserMedia({ audio: true })
-																	.catch(function (err) {
-																		toast.error(
-																			$i18n.t(
-																				`Permission denied when accessing microphone: {{error}}`,
-																				{
-																					error: err
-																				}
-																			)
-																		);
-																		return null;
-																	});
-
-																if (stream) {
-																	recording = true;
-																	const tracks = stream.getTracks();
-																	tracks.forEach((track) => track.stop());
-																}
-																stream = null;
-															} catch {
-																toast.error($i18n.t('Permission denied when accessing microphone'));
-															}
+														on:click={() => {
+															recording = true;
 														}}
 														aria-label={$i18n.t('Voice Input')}
 													>

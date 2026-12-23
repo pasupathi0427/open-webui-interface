@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores';
+	import { getAccessToken } from '$lib/stores/session';
 	import { getContext } from 'svelte';
 	import { adminLeaderboardCount, models } from '$lib/stores';
 	import { getLeaderboard } from '$lib/apis/evaluations';
@@ -47,7 +48,7 @@
 	const loadLeaderboard = async (searchQuery = '') => {
 		loading = true;
 		try {
-			const result = await getLeaderboard(localStorage.token, searchQuery);
+			const result = await getLeaderboard(getAccessToken(), searchQuery);
 			const statsMap = new Map((result?.entries ?? []).map((e) => [e.model_id, e]));
 			const modelMap = new Map(($models ?? []).map((m) => [m.id, m]));
 

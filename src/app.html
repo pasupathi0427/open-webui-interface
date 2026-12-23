@@ -54,7 +54,6 @@
 		<meta name="robots" content="noindex,nofollow" />
 
 		<script src="/static/loader.js" defer crossorigin="use-credentials"></script>
-		<link rel="stylesheet" href="/static/custom.css" crossorigin="use-credentials" />
 
 		<script>
 			function resizeIframe(obj) {
@@ -176,24 +175,14 @@
 						applyThemeColors();
 					}
 				});
-
-				const logo = document.createElement('img');
-				logo.id = 'logo';
-				logo.style =
-					'position: absolute; width: min(30rem, 80vw); height: auto; top: 30%; left: 50%; transform: translateX(-50%); display:block;';
-				logo.loading = 'eager';
-				logo.fetchPriority = 'high';
-				logo.src = preloadHref;
-
-				document.addEventListener('DOMContentLoaded', function () {
-					const splash = document.getElementById('splash-screen');
-					if (splash) splash.prepend(logo);
-				});
 			})();
 		</script>
 
+		<link rel="stylesheet" href="/static/custom.css" crossorigin="use-credentials" />
+
 		<title>Karix</title>
 		<!-- CUSTOM: was "Open WebUI"; shown until the app sets $WEBUI_NAME -->
+
 
 		%sveltekit.head%
 	</head>
@@ -210,6 +199,24 @@
 					overflow-y: scroll !important;
 				}
 			</style>
+			<script>
+				(() => {
+					const splash = document.getElementById('splash-screen');
+					const logo = document.createElement('img');
+					logo.id = 'logo';
+					logo.style =
+						'position: absolute; width: min(30rem, 80vw); height: auto; top: 30%; left: 50%; transform: translateX(-50%); display:block;'; // CUSTOM: Karix splash size
+					logo.loading = 'eager';
+					logo.fetchPriority = 'high';
+					// LICENSE covers this Open WebUI splash logo.
+					// Do not alter, remove, obscure, or replace it except as LICENSE permits:
+					// https://docs.openwebui.com/license.
+					// CUSTOM: Karix splash (LICENSE branding exception (i), at most 50 end users)
+					logo.src = window.getKarixBrandAsset(localStorage.theme, 'full');
+					logo.alt = '';
+					splash.prepend(logo);
+				})();
+			</script>
 
 			<!-- <span style="position: absolute; bottom: 32px; left: 50%; margin: -36px 0 0 -36px">
 				Footer content

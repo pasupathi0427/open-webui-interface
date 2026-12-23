@@ -913,3 +913,21 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
   - Back up the prod database before deploying (the API-key hashing migration is one-way)
   - Workspace tools and functions are now `async def` (upstream converts them); check custom tools after deploy
   - Settings window is full screen now; landing page differs from upstream's new home widgets on purpose
+
+## [2026-12-22] Upstream merge — Open WebUI v0.14.3 into merge_new_version_v0.14.3
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Base: `merge_new_version_v0.14.1` 6fdb6ed7c; merged upstream tag `v0.14.3` (v0.14.2 + v0.14.3, 176 upstream commits). release_UAT has no commits this branch lacks.
+- Task Model: not removed. Upstream renamed it **System Model** in v0.14.0 (Admin → Settings → System Model). Saved `task.model.*` settings are renamed to `system_model.*` on startup (`config.py`), and the `TASK_MODEL*` env vars still work.
+- Conflicts resolved (17 files, all frontend); decisions:
+  - 11 components + `src/routes/+layout.svelte`: upstream's new `$lib/stores/session` import added beside our brand-store imports
+  - src/app.html: upstream moved the splash logo from `<head>` into the splash `<body>` script and moved the custom.css link; the moved script now loads the Karix splash (`getKarixBrandAsset`, Karix size and position); title stays Karix
+  - Placeholder.svelte: upstream's `onDestroy`/`Snippet` imports taken; FolderPlaceholder is now lazy-loaded (upstream); HomeMenu/HomeWidgets not imported (our landing replaces them)
+  - InboxPanel.svelte: our remove-from-list wrapper kept; upstream's `role="img"` on the "new" dot added
+  - UserMenu.svelte: upstream's high-contrast classes kept with our `profile-menu` class
+  - en-US translation.json: both sides merged by key; every upstream key and value kept (upstream now fills English values); 12 keys upstream deleted stay deleted (none used by custom code)
+- DB migration: upstream `a8c3e5f2d917` (nonce table) + our merge revision `c4f1a8d2e6b7` (joins it with `b3e9d71c4a58`; single head)
+- Dependencies: backend PyJWT 2.15.1, authlib 1.9.11, joserfc 1.7.7, sentence-transformers 5.7.0; frontend unchanged
+- Verified:
+  - CUSTOM marker counts unchanged in every file upstream touched (app.html +2, the re-applied splash)
+  - custom tests: 91 passed, 2 skipped; fresh SQLite migrates to c4f1a8d2e6b7
+- Risk / regression notes: same as the v0.14.1 entry (back up the prod DB first; API-key hashing is one-way)

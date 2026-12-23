@@ -159,7 +159,7 @@ export const updateAutomationAccessGrants = async (
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		body: JSON.stringify({ access_grants: accessGrants })
 	});
@@ -177,7 +177,7 @@ export const getAutomationModels = async (
 	if (cwd) query.set('cwd', cwd);
 	if (automationId) query.set('automation_id', automationId);
 	const response = await fetch(`${WEBUI_API_BASE_URL}/automations/models?${query}`, {
-		headers: { authorization: `Bearer ${token}` }
+		headers: { ...(token && { authorization: `Bearer ${token}` }) }
 	});
 	if (!response.ok) throw await response.json();
 	return response.json();
@@ -218,7 +218,7 @@ export const getAutomationItems = async (
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -246,7 +246,7 @@ export const getAutomationOwners = async (token: string) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -274,7 +274,7 @@ export const createAutomation = async (token: string, form: AutomationForm) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		body: JSON.stringify(form)
 	})
@@ -303,7 +303,7 @@ export const getAutomationById = async (token: string, id: string) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -331,7 +331,7 @@ export const updateAutomationById = async (token: string, id: string, form: Auto
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		body: JSON.stringify(form)
 	})
@@ -360,7 +360,7 @@ export const toggleAutomationById = async (token: string, id: string) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -392,7 +392,7 @@ export const runAutomationById = async (
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		},
 		...(variables ? { body: JSON.stringify({ variables }) } : {})
 	})
@@ -421,7 +421,7 @@ export const regenerateAutomationToken = async (token: string, id: string) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -449,7 +449,7 @@ export const deleteAutomationById = async (token: string, id: string) => {
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -488,7 +488,7 @@ export const getAutomationRuns = async (
 		headers: {
 			Accept: 'application/json',
 			'Content-Type': 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	})
 		.then(async (res) => {
@@ -522,7 +522,7 @@ export const getAutomationResult = async (token: string, id: string): Promise<Au
 	const res = await fetch(`${WEBUI_API_BASE_URL}/automations/${id}/result`, {
 		headers: {
 			Accept: 'application/json',
-			authorization: `Bearer ${token}`
+			...(token && { authorization: `Bearer ${token}` })
 		}
 	});
 	if (!res.ok) throw await res.json();
@@ -546,7 +546,7 @@ export const getFolderAutomations = async (
 			headers: {
 				Accept: 'application/json',
 				'Content-Type': 'application/json',
-				authorization: `Bearer ${token}`
+				...(token && { authorization: `Bearer ${token}` })
 			}
 		}
 	);

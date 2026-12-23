@@ -1,5 +1,6 @@
 <script lang="ts">
 	// CUSTOM: brandLogoCircle import removed (sidebar logos are BrandMark / BrandWordmark)
+	import { getAccessToken } from '$lib/stores/session';
 	import { toast } from 'svelte-sonner';
 	import equal from 'fast-deep-equal';
 	import Sortable from 'sortablejs';
@@ -228,7 +229,7 @@
 			for (const id of ids) {
 				try {
 					const result = await (action === 'archive' ? archiveChatById : deleteChatById)(
-						localStorage.token,
+						getAccessToken(),
 						id
 					);
 					if (!result) throw new Error('Chat action failed');
@@ -254,9 +255,9 @@
 					chatId.set('');
 				}
 				await Promise.all([
-					refreshSidebar(localStorage.token),
+					refreshSidebar(getAccessToken()),
 					...(action === 'delete'
-						? [getAllTags(localStorage.token).then((value) => tags.set(value))]
+						? [getAllTags(getAccessToken()).then((value) => tags.set(value))]
 						: [])
 				]);
 			}
@@ -386,7 +387,7 @@
 
 	const setFolderListView = (key: (typeof folderListMenus)[number]['key'], value: string) => {
 		settings.set({ ...$settings, [key]: value });
-		updateUserSettings(localStorage.token, { ui: { [key]: value } }).catch((error) =>
+		updateUserSettings(getAccessToken(), { ui: { [key]: value } }).catch((error) =>
 			toast.error(`${error}`)
 		);
 	};
@@ -522,7 +523,7 @@
 					current.splice(oldIndex, 1);
 					current.splice(newIndex, 0, itemId);
 					settings.set({ ...$settings, pinnedMenuItems: current });
-					await updateUserSettings(localStorage.token, { ui: { pinnedMenuItems: current } });
+					await updateUserSettings(getAccessToken(), { ui: { pinnedMenuItems: current } });
 				}
 			});
 		}
@@ -555,7 +556,7 @@
 			? hiddenSections.filter((hidden) => hidden !== id)
 			: [...hiddenSections, id];
 		settings.set({ ...$settings, sidebarSectionHidden: next });
-		await updateUserSettings(localStorage.token, { ui: { sidebarSectionHidden: next } });
+		await updateUserSettings(getAccessToken(), { ui: { sidebarSectionHidden: next } });
 	};
 
 	$: availableSections = sectionOrder.filter((id) => {
@@ -601,7 +602,7 @@
 				const queue = [...visibleOrder];
 				const next = sectionOrder.map((id) => (visibleOrder.includes(id) ? queue.shift() : id));
 				settings.set({ ...$settings, sidebarSectionOrder: next });
-				await updateUserSettings(localStorage.token, { ui: { sidebarSectionOrder: next } });
+				await updateUserSettings(getAccessToken(), { ui: { sidebarSectionOrder: next } });
 			}
 		});
 		return { destroy: () => sortable.destroy() };
@@ -614,7 +615,7 @@
 			return;
 		}
 
-		const folderList = await getFolders(localStorage.token).catch((error) => {
+		const folderList = await getFolders(getAccessToken()).catch((error) => {
 			return [];
 		});
 		_folders.set(folderList.sort((a, b) => b.updated_at - a.updated_at));
@@ -672,7 +673,7 @@
 			name = `${name} ${i}`;
 		}
 
-		const res = await createNewFolder(localStorage.token, {
+		const res = await createNewFolder(getAccessToken(), {
 			name,
 			data,
 			meta,
@@ -692,7 +693,7 @@
 
 	// Opens the folder on a machine's directory, or makes one named after it.
 	const openDirectory = async (machineId: string, directory: string) => {
-		const folderList = await getFolders(localStorage.token).catch((error) => {
+		const folderList = await getFolders(getAccessToken()).catch((error) => {
 			toast.error(`${error}`);
 			return null;
 		});
@@ -730,7 +731,7 @@
 			return;
 		}
 
-		const res = await getChannels(localStorage.token).catch((error) => {
+		const res = await getChannels(getAccessToken()).catch((error) => {
 			return null;
 		});
 
@@ -748,9 +749,9 @@
 		if (!canUseTeams) return;
 		// The store keeps archived teams too, for the sidebar's Archived list; pickers leave them out.
 		const [active, archived, joinable] = await Promise.all([
-			getTeams(localStorage.token).catch(() => null),
-			getTeams(localStorage.token, true).catch(() => []),
-			getJoinableTeams(localStorage.token).catch(() => [])
+			getTeams(getAccessToken()).catch(() => null),
+			getTeams(getAccessToken(), true).catch(() => []),
+			getJoinableTeams(getAccessToken()).catch(() => [])
 		]);
 		if (active) teams.set([...active, ...(archived ?? [])]);
 		joinableTeams = joinable ?? [];
@@ -759,7 +760,7 @@
 	const moveTeam = async (id: string, parentId: string | null) => {
 		const team = $teams.find((item) => item.id === id);
 		if (!team) return;
-		const res = await updateTeamById(localStorage.token, id, {
+		const res = await updateTeamById(getAccessToken(), id, {
 			name: team.name,
 			description: team.description,
 			parent_id: parentId
@@ -778,10 +779,10 @@
 		await Promise.all([
 			(async () => {
 				console.log('Init tags');
-				const _tags = await getAllTags(localStorage.token);
+				const _tags = await getAllTags(getAccessToken());
 				tags.set(_tags);
 			})(),
-			refreshPins(localStorage.token),
+			refreshPins(getAccessToken()),
 			(async () => {
 				console.log('Init chat list');
 				await refreshChatRows();
@@ -796,7 +797,7 @@
 	const refreshChatRows = async () => {
 		markFolderChatsDirty();
 		const [result] = await Promise.all([
-			refreshChatList(localStorage.token, { refreshPinned: true }),
+			refreshChatList(getAccessToken(), { refreshPinned: true }),
 			initFolders()
 		]);
 		if (result.accepted) {
@@ -812,7 +813,7 @@
 
 		chatListLoading = true;
 
-		await loadNextChatListPage(localStorage.token);
+		await loadNextChatListPage(getAccessToken());
 
 		chatListLoading = false;
 	};
@@ -847,7 +848,7 @@
 	};
 
 	const markAllChatsReadHandler = async () => {
-		const res = await markChatsRead(localStorage.token).catch((error) => {
+		const res = await markChatsRead(getAccessToken()).catch((error) => {
 			toast.error(`${error}`);
 			return null;
 		});
@@ -873,7 +874,7 @@
 		for (const item of items) {
 			console.log(item);
 			if (item.chat) {
-				await importChats(localStorage.token, [
+				await importChats(getAccessToken(), [
 					{
 						chat: item.chat,
 						meta: item?.meta ?? {},
@@ -891,21 +892,21 @@
 
 	const pinDropHandler = async ({ type, id, item }) => {
 		if (type === 'folder' || type === 'note') {
-			if (!isPinned($pins, type, id)) await togglePin(localStorage.token, type, id);
+			if (!isPinned($pins, type, id)) await togglePin(getAccessToken(), type, id);
 		} else if (type === 'chat') {
-			const chat = await getChatById(localStorage.token, id).catch(() => null);
+			const chat = await getChatById(getAccessToken(), id).catch(() => null);
 			if (!chat) {
 				if (item) await importChatHandler([item], true);
 				return;
 			}
 			if (chat.pinned) return;
 
-			const res = await toggleChatPinnedStatusById(localStorage.token, id).catch((error) => {
+			const res = await toggleChatPinnedStatusById(getAccessToken(), id).catch((error) => {
 				toast.error(`${error}`);
 				return null;
 			});
 			if (!res) return;
-			await movePin(localStorage.token, id);
+			await movePin(getAccessToken(), id);
 			await initChatList();
 		}
 	};
@@ -986,6 +987,19 @@
 		) {
 			e.preventDefault();
 			chatSelection.clear();
+		} else if (
+			e.key === 'Escape' &&
+			!e.isComposing &&
+			e.keyCode !== 229 &&
+			!inboxOpened &&
+			$mobile &&
+			$showSidebar &&
+			!document.querySelector(
+				'.modal, [role="alertdialog"], [role="menu"], [role="listbox"], [data-dropdown]'
+			)
+		) {
+			e.preventDefault();
+			closeSidebarButton?.click();
 		}
 		if (e.key === 'Shift') {
 			shiftKey = true;
@@ -1117,7 +1131,10 @@
 			}),
 			showSidebar.subscribe(async (value) => {
 				localStorage.sidebar = value;
-				if ($mobile && value && $showTabs) showTabs.set(false);
+				if ($mobile && value) {
+					if ($showTabs) showTabs.set(false);
+					if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+				}
 
 				// nav element is not available on the first render
 				const navElement = document.getElementsByTagName('nav')[0];
@@ -1132,6 +1149,10 @@
 					} else {
 						navElement.style['-webkit-app-region'] = 'drag';
 					}
+				}
+				if ($mobile && value) {
+					await tick();
+					closeSidebarButton?.focus();
 				}
 			})
 		];
@@ -1417,7 +1438,7 @@
 			}
 		}
 
-		const res = await createNewChannel(localStorage.token, {
+		const res = await createNewChannel(getAccessToken(), {
 			type: type,
 			name: name,
 			is_private: is_private,
@@ -1430,11 +1451,14 @@
 		});
 
 		if (res) {
-			$socket.emit('join-channels', { auth: { token: $user?.token } });
+			$socket.emit('join-channels', {});
 			await initChannels();
 			showCreateChannel = false;
 			showChannels = true;
-			if (!openSidebarPage(`/channels/${res.id}`, res.name)) goto(`/channels/${res.id}`);
+			if (!openSidebarPage(`/channels/${res.id}`, res.name)) {
+				closeMobileSidebar();
+				goto(`/channels/${res.id}`);
+			}
 		}
 	}}
 />
@@ -1444,6 +1468,7 @@
 	onSaved={async (team) => {
 		await initTeams();
 		showTeams = true;
+		closeMobileSidebar();
 		goto(`/teams/${team.id}`);
 	}}
 />
@@ -1493,7 +1518,7 @@
 
 	{#if visible}
 		<div
-			class="fixed md:hidden z-40 top-0 end-0 start-0 bottom-0 bg-base-1000 w-full min-h-screen h-screen flex justify-center overflow-hidden overscroll-contain {progress >
+			class="fixed md:hidden z-40 top-0 end-0 start-0 bottom-0 bg-base-1000 w-full h-dvh flex justify-center overflow-hidden overscroll-contain {progress >
 			0.02
 				? ''
 				: 'pointer-events-none'}"
@@ -1712,7 +1737,7 @@
 			aria-label={$i18n.t('Chat history')}
 			aria-hidden={!$showSidebar}
 			inert={!$showSidebar}
-			class="h-screen max-h-[100dvh] min-h-screen select-none {$mobile
+			class="h-dvh select-none {$mobile
 				? visible
 					? 'bg-base-50 dark:bg-base-950 z-50'
 					: 'bg-transparent z-0 pointer-events-none'
@@ -1724,7 +1749,7 @@
 			data-state={$showSidebar}
 		>
 			<div
-				class=" my-auto flex flex-col justify-between h-screen max-h-[100dvh] w-[var(--sidebar-width)] overflow-x-hidden scrollbar-hidden z-50 border-e border-base-50 dark:border-base-850/30"
+				class=" my-auto flex flex-col justify-between h-dvh w-[var(--sidebar-width)] overflow-x-hidden scrollbar-hidden z-50 border-e border-base-50 dark:border-base-850/30"
 			>
 				<div
 					class="sidebar {$mobile
@@ -1765,7 +1790,7 @@
 								on:click={async () => {
 									showSidebar.set(!$showSidebar);
 									await tick();
-									openSidebarButton?.focus();
+									(openSidebarButton ?? document.getElementById('sidebar-toggle-button'))?.focus();
 								}}
 								aria-label={$showSidebar ? $i18n.t('Close Sidebar') : $i18n.t('Open Sidebar')}
 							>
@@ -1995,7 +2020,10 @@
 												<AddTeamMenu
 													teams={browsableTeams}
 													onCreate={canCreateTeams ? () => (showCreateTeam = true) : null}
-													onOpen={(team) => goto(`/teams/${team.id}`)}
+													onOpen={(team) => {
+														closeMobileSidebar();
+														goto(`/teams/${team.id}`);
+													}}
 													onJoined={async () => {
 														await initTeams();
 														showTeams = true;
@@ -2058,7 +2086,7 @@
 												}
 
 												const res = await updateFolderParentIdById(
-													localStorage.token,
+													getAccessToken(),
 													id,
 													null
 												).catch((error) => {
@@ -2224,7 +2252,7 @@
 											const { type, id, item } = e.detail;
 
 											if (type === 'chat') {
-												let chat = await getChatById(localStorage.token, id).catch((error) => {
+												let chat = await getChatById(getAccessToken(), id).catch((error) => {
 													return null;
 												});
 												if (!chat && item) {
@@ -2233,7 +2261,7 @@
 														return;
 													}
 
-													chat = await importChats(localStorage.token, [
+													chat = await importChats(getAccessToken(), [
 														{
 															chat: item.chat,
 															meta: item?.meta ?? {},
@@ -2253,7 +2281,7 @@
 
 													if (chat.folder_id) {
 														const res = await updateChatFolderIdById(
-															localStorage.token,
+															getAccessToken(),
 															chat.id,
 															null
 														).catch((error) => {
@@ -2270,10 +2298,7 @@
 													}
 
 													if (chat.pinned) {
-														const res = await toggleChatPinnedStatusById(
-															localStorage.token,
-															chat.id
-														);
+														const res = await toggleChatPinnedStatusById(getAccessToken(), chat.id);
 													}
 
 													await initChatList();
@@ -2285,7 +2310,7 @@
 												}
 
 												const res = await updateFolderParentIdById(
-													localStorage.token,
+													getAccessToken(),
 													id,
 													null
 												).catch((error) => {
@@ -2345,7 +2370,7 @@
 																		on:click={() => {
 																			showChatsMenu = false;
 																			if (choice.value !== current?.value) {
-																				setChatListView(localStorage.token, {
+																				setChatListView(getAccessToken(), {
 																					[menu.key]: choice.value
 																				});
 																			}

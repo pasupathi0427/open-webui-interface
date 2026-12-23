@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores';
+	import { getAccessToken } from '$lib/stores/session';
 	import { WEBUI_API_BASE_URL, WEBUI_BASE_URL } from '$lib/constants';
 	import { marked } from 'marked';
 	import DOMPurify from 'dompurify';
@@ -82,7 +83,7 @@
 
 	onMount(() => {
 		mounted = true;
-		refreshActivity(localStorage.token, ACTIVITY_LIMIT);
+		refreshActivity(getAccessToken(), ACTIVITY_LIMIT);
 	});
 </script>
 

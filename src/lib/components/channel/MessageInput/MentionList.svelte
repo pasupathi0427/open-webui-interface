@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores'; // CUSTOM
+	import { getAccessToken } from '$lib/stores/session';
 	import ProfileImage from '$lib/components/chat/Messages/ProfileImage.svelte';
 	import { getAbortSignal, getContext, onMount } from 'svelte';
 	const i18n = getContext('i18n');
@@ -60,7 +61,7 @@
 		const [channelMembers, searchResults] = await Promise.all([
 			requestChannelId
 				? getChannelMembersById(
-						localStorage.token,
+						getAccessToken(),
 						requestChannelId,
 						requestQuery,
 						'name',
@@ -74,7 +75,7 @@
 						return null;
 					})
 				: Promise.resolve(null),
-			searchUsers(localStorage.token, requestQuery, undefined, undefined, 1, signal).catch(
+			searchUsers(getAccessToken(), requestQuery, undefined, undefined, 1, signal).catch(
 				(error) => {
 					if (signal.aborted) return null;
 					console.error('Error searching users:', error);
@@ -142,7 +143,7 @@
 
 	onMount(() => {
 		if ($config?.features?.enable_apps && channelId && triggerChar === '@') {
-			getChannelMentionApps(localStorage.token, channelId)
+			getChannelMentionApps(getAccessToken(), channelId)
 				.then((apps) => {
 					_apps = apps.map((a) => ({
 						type: 'app',

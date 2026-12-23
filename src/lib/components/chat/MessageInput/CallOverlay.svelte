@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandVariant } from '$lib/stores';
+	import { getAccessToken } from '$lib/stores/session';
 	import { config, settings, voiceCall, TTSWorker } from '$lib/stores';
 	import { onMount, tick, getContext, onDestroy, createEventDispatcher } from 'svelte';
 
@@ -259,7 +260,7 @@
 		const file = blobToFile(audioBlob, 'recording.wav');
 
 		const res = await transcribeAudio(
-			localStorage.token,
+			getAccessToken(),
 			file,
 			$settings?.audio?.stt?.language
 		).catch((error) => {
@@ -622,7 +623,7 @@
 			try {
 				// Set the emoji for the content if needed
 				if ($settings?.showEmojiInCall ?? false) {
-					const emoji = await generateEmoji(localStorage.token, modelId, content, chatId).catch(
+					const emoji = await generateEmoji(getAccessToken(), modelId, content, chatId).catch(
 						(error) => {
 							console.error(error);
 							return null;
@@ -648,7 +649,7 @@
 						audioCache.set(content, new Audio(url));
 					}
 				} else if ($config.audio.tts.engine !== '') {
-					const res = await synthesizeOpenAISpeech(localStorage.token, getVoiceId(), content).catch(
+					const res = await synthesizeOpenAISpeech(getAccessToken(), getVoiceId(), content).catch(
 						(error) => {
 							console.error(error);
 							if (!failedMessages[id]) {

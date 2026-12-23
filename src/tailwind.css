@@ -221,6 +221,15 @@ html.karix #send-message-button:not(:disabled) {
 		@apply cursor-pointer;
 	}
 
+	button,
+	a,
+	[role='button'],
+	label,
+	summary {
+		-webkit-tap-highlight-color: transparent;
+		touch-action: manipulation;
+	}
+
 	input::placeholder,
 	textarea::placeholder {
 		color: var(--color-base-400);
@@ -267,3 +276,4 @@ html.karix #send-message-button:not(:disabled) {
 }
 
 @custom-variant hover (&:hover);
+@custom-variant high-contrast (&:where(html.high-contrast *));

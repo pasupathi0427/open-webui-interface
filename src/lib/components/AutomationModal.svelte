@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { getAccessToken } from '$lib/stores/session';
 	import { createEventDispatcher, getContext, tick, onDestroy } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import dayjs from 'dayjs';
@@ -93,7 +94,7 @@
 		}
 		modelTimer = setTimeout(async () => {
 			try {
-				const available = await getAutomationModels(localStorage.token, machineId, cwd.trim());
+				const available = await getAutomationModels(getAccessToken(), machineId, cwd.trim());
 				if (request !== modelRequest) return;
 				agentModels = available;
 				if (model_id.startsWith('agent:') && !available.some((model) => model.id === model_id)) {
@@ -170,7 +171,7 @@
 					: null
 			};
 
-			const created = await createAutomation(localStorage.token, form);
+			const created = await createAutomation(getAccessToken(), form);
 			toast.success($i18n.t('Automation created'));
 			show = false;
 			dispatch('save', { id: created?.id });
@@ -184,14 +185,14 @@
 	const init = async () => {
 		initialized = false;
 		await tick();
-		machines = await getMachines(localStorage.token);
+		machines = await getMachines(getAccessToken());
 		if (!foldersLoaded && ($folders ?? []).length === 0) {
-			const res = await getFolders(localStorage.token).catch(() => null);
+			const res = await getFolders(getAccessToken()).catch(() => null);
 			if (res) folders.set(res);
 			foldersLoaded = true;
 		}
 		if (!channelsLoaded && ($channels ?? []).length === 0) {
-			const res = await getChannels(localStorage.token).catch(() => null);
+			const res = await getChannels(getAccessToken()).catch(() => null);
 			if (res) channels.set(res);
 			channelsLoaded = true;
 		}
@@ -351,7 +352,7 @@
 						<Dropdown bind:show={showActionTypeMenu} align="start" sideOffset={4}>
 							<button
 								type="button"
-								aria-label={$i18n.t('Action')}
+								aria-label={`${$i18n.t('Action')}: ${action_type === 'code' ? $i18n.t('Code') : $i18n.t('Prompt')}`}
 								class="flex w-fit min-w-0 items-center text-start text-xs font-normal leading-6 text-base-700 dark:text-base-300"
 							>
 								{action_type === 'code' ? $i18n.t('Code') : $i18n.t('Prompt')}
@@ -361,6 +362,8 @@
 									{#each actionTypes as value (value)}
 										<button
 											type="button"
+											role="menuitemradio"
+											aria-checked={action_type === value}
 											class="flex h-7 w-full select-none items-center gap-2 rounded-lg px-2 text-xs transition hover:bg-base-50/40 dark:hover:bg-base-0/4"
 											on:click={() => {
 												action_type = value;

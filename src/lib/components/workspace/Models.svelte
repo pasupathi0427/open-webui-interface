@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { brandLogoCircle, brandVariant } from '$lib/stores'; // CUSTOM
+	import { getAccessToken } from '$lib/stores/session';
 	import { withListFocus } from '$lib/utils/listFocus';
 	import type { WorkspaceContext } from '$lib/types';
 	import { getPageContext } from '$lib/utils/page';
@@ -196,7 +197,7 @@
 		updatingModels = { ...updatingModels, [model.id]: true };
 
 		try {
-			const updatedModel = await toggleModelById(localStorage.token, model.id);
+			const updatedModel = await toggleModelById(getAccessToken(), model.id);
 			model.is_active = updatedModel.is_active;
 			models = models;
 		} catch (error: any) {
@@ -209,7 +210,7 @@
 		}
 
 		try {
-			_models.set(await getModels(localStorage.token));
+			_models.set(await getModels(getAccessToken()));
 		} catch (error: any) {
 			toast.error(`${error?.detail ?? error}`);
 		}
@@ -225,7 +226,7 @@
 
 		try {
 			const res = await getWorkspaceModels(
-				localStorage.token,
+				getAccessToken(),
 				query,
 				filters.viewOption,
 				filters.tags,
@@ -249,11 +250,11 @@
 
 				// get tags and owners
 				const [fetchedTags, fetchedOwners] = await Promise.all([
-					getModelTags(localStorage.token).catch((error) => {
+					getModelTags(getAccessToken()).catch((error) => {
 						if (!signal.aborted) toast.error(`${error}`);
 						return [];
 					}),
-					getModelOwners(localStorage.token).catch(() => owners)
+					getModelOwners(getAccessToken()).catch(() => owners)
 				]);
 				if (!signal.aborted) {
 					tags = fetchedTags;
@@ -266,7 +267,7 @@
 	};
 
 	const deleteModelHandler = async (model) => {
-		const res = await deleteModelById(localStorage.token, model.id).catch((e) => {
+		const res = await deleteModelById(getAccessToken(), model.id).catch((e) => {
 			toast.error(`${e}`);
 			return null;
 		});
@@ -278,11 +279,11 @@
 			await getModelList();
 		}
 
-		await _models.set(await getModels(localStorage.token));
+		await _models.set(await getModels(getAccessToken()));
 	};
 
 	const getFullModel = async (model: any) =>
-		(await getModelById(localStorage.token, model.id).catch(() => null)) ?? model;
+		(await getModelById(getAccessToken(), model.id).catch(() => null)) ?? model;
 
 	const cloneModelHandler = async (model) => {
 		model = await getFullModel(model);
@@ -325,7 +326,7 @@
 			}
 		};
 
-		const res = await updateModelById(localStorage.token, updatedModel.id, updatedModel);
+		const res = await updateModelById(getAccessToken(), updatedModel.id, updatedModel);
 
 		if (res) {
 			models = models.map((model) => (model.id === updatedModel.id ? updatedModel : model));
@@ -340,7 +341,7 @@
 			await getModelList();
 		}
 
-		await _models.set(await getModels(localStorage.token));
+		await _models.set(await getModels(getAccessToken()));
 	};
 
 	const copyLinkHandler = async (model) => {
@@ -357,7 +358,7 @@
 	const downloadModels = async (models = null) => {
 		try {
 			models = await exportModels(
-				localStorage.token,
+				getAccessToken(),
 				models ? models.map((model: { id: string }) => model.id) : undefined
 			);
 		} catch (error: any) {
@@ -372,7 +373,7 @@
 
 	const exportModelHandler = async (model) => {
 		try {
-			[model] = await exportModels(localStorage.token, [model.id]);
+			[model] = await exportModels(getAccessToken(), [model.id]);
 		} catch (error: any) {
 			toast.error(`${error?.detail ?? error}`);
 			return;
@@ -390,7 +391,7 @@
 				? $pinnedModels.filter((id) => id !== modelId)
 				: [...$pinnedModels, modelId]
 		});
-		await updateUserSettings(localStorage.token, { ui: { pinnedModels: $settings.pinnedModels } });
+		await updateUserSettings(getAccessToken(), { ui: { pinnedModels: $settings.pinnedModels } });
 	};
 
 	const fetchAllWorkspaceModels = async () => {
@@ -401,7 +402,7 @@
 
 		while (true) {
 			const res = await getWorkspaceModels(
-				localStorage.token,
+				getAccessToken(),
 				query,
 				filters.viewOption,
 				filters.tags,
@@ -430,7 +431,7 @@
 		(models ?? []).forEach((m) => (m.is_active = true));
 		models = models;
 		// Sync with server
-		await Promise.all(modelsToEnable.map((model) => toggleModelById(localStorage.token, model.id)));
+		await Promise.all(modelsToEnable.map((model) => toggleModelById(getAccessToken(), model.id)));
 		await getModelList();
 	};
 
@@ -442,9 +443,7 @@
 		(models ?? []).forEach((m) => (m.is_active = false));
 		models = models;
 		// Sync with server
-		await Promise.all(
-			modelsToDisable.map((model) => toggleModelById(localStorage.token, model.id))
-		);
+		await Promise.all(modelsToDisable.map((model) => toggleModelById(getAccessToken(), model.id)));
 		await getModelList();
 	};
 
@@ -461,7 +460,7 @@
 		await Promise.all(
 			modelsToShow.map((model) => {
 				model.meta = { ...model.meta, hidden: false };
-				return updateModelById(localStorage.token, model.id, model);
+				return updateModelById(getAccessToken(), model.id, model);
 			})
 		);
 		await getModelList();
@@ -481,7 +480,7 @@
 		await Promise.all(
 			modelsToHide.map((model) => {
 				model.meta = { ...model.meta, hidden: true };
-				return updateModelById(localStorage.token, model.id, model);
+				return updateModelById(getAccessToken(), model.id, model);
 			})
 		);
 		await getModelList();
@@ -576,7 +575,7 @@
 				}
 				try {
 					await importModels(
-						localStorage.token,
+						getAccessToken(),
 						savedModels.map((model) => model.info ?? model)
 					);
 				} catch (error: any) {
@@ -584,7 +583,7 @@
 					return;
 				}
 
-				await _models.set(await getModels(localStorage.token));
+				await _models.set(await getModels(getAccessToken()));
 
 				page = 1;
 				getModelList();
