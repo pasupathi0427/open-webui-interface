@@ -25,7 +25,7 @@
 		registerOAuthClient,
 		initiateOAuthRedirect
 	} from '$lib/apis/configs';
-	import { settings } from '$lib/stores';
+	import { settings, brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 	import AccessControlModal from '$lib/components/workspace/common/AccessControlModal.svelte';
 	import AccessButton from '$lib/components/common/AccessButton.svelte';
 	import Spinner from '$lib/components/common/Spinner.svelte';
@@ -78,7 +78,7 @@
 		? profileImageUrl.startsWith('/')
 			? `${WEBUI_BASE_URL}${profileImageUrl}`
 			: profileImageUrl
-		: `${WEBUI_BASE_URL}/static/favicon.png`;
+		: `${WEBUI_BASE_URL}${$brandLogoRounded}`;
 
 	const profileImageHandler = async (event: Event) => {
 		const input = event.currentTarget as HTMLInputElement;

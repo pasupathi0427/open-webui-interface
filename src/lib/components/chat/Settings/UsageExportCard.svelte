@@ -4,7 +4,7 @@
 
 	import type { UserUsageResponse } from '$lib/apis/users';
 	import { WEBUI_BASE_URL } from '$lib/constants';
-	import { WEBUI_NAME, user } from '$lib/stores';
+	import { WEBUI_NAME, user, brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 	import { formatNumber } from '$lib/utils';
 
 	const i18n: Writable<any> = getContext('i18n');
@@ -323,7 +323,7 @@
 	/** Renders the card to a PNG blob. */
 	export const render = async () => {
 		// Inlined so the renderer doesn't need to fetch it.
-		logo = await toDataURL(`${WEBUI_BASE_URL}/static/favicon.png`).catch(() => '');
+		logo = await toDataURL(`${WEBUI_BASE_URL}${$brandLogoRounded}`).catch(() => '');
 		await tick();
 
 		const { default: html2canvas } = await import('html2canvas-pro');

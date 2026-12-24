@@ -941,3 +941,16 @@ Every hunk in an upstream Open WebUI file is marked `CUSTOM:` and listed here, s
   - src/lib/apis/groupAccess/index.ts — Admin › Groups › Access tab
   - src/lib/apis/usage/index.ts — token usage governance (profile usage card, reset requests, admin Usage)
 - Upstream merge notes: any new custom API client must use the same conditional header (or `getAccessToken()`), never an unconditional Bearer header.
+
+## [2026-12-24] Branding — Karix icon instead of the Open WebUI logo in 0.14 fallbacks
+- Author: Claude (session ref) / reviewer: Pasupathi G
+- Problem: after the v0.14.3 upgrade some places still showed the Open WebUI "OI" logo: connections and tools without their own image fell back to `/static/favicon.png`, and Settings › About showed a faint `/static/splash.png` watermark.
+- Change: those fallbacks use the theme-aware Karix rounded icon (`brandLogoRounded`); the About watermark is removed (it was also the trigger for upstream's night-sky easter egg, which is now unreachable; its code is left in place to keep the upstream diff small).
+- Files (all marked `CUSTOM`):
+  - src/lib/components/chat/Settings/About.svelte — watermark removed
+  - src/lib/components/admin/Settings/Connections/OpenAIConnection.svelte, OllamaConnection.svelte — connection row icon
+  - src/lib/components/AddConnectionModal.svelte, AddToolServerModal.svelte — dialog preview icon
+  - src/lib/components/workspace/Tools.svelte, workspace/Tools/ToolEditor.svelte — tool icon
+  - src/lib/components/chat/Settings/UsageExportCard.svelte — logo on the exported usage card
+- License note: the Open WebUI LICENSE allows replacing its branding only while One UI has ≤50 end users in any rolling 30 days (prod: 43 on 2026-12-23), or with an enterprise license.
+- Upstream merge notes: after each upstream merge, `grep -rn "static/favicon.png\|static/splash.png" src` should find nothing outside app.html.

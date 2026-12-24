@@ -235,16 +235,7 @@
 				>
 			</div>
 
-			<!-- LICENSE covers this Open WebUI logo.
-			Do not alter, remove, obscure, or replace it except as LICENSE permits:
-			https://docs.openwebui.com/license. -->
-			<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-			<img
-				src="{WEBUI_BASE_URL}/static/splash.png"
-				alt="Open WebUI"
-				class="relative z-[2] mt-8 -ms-1 size-10 opacity-10 dark:invert {night ? 'glow' : ''}"
-				on:click={(e) => e.detail === 5 && launch()}
-			/>
+			<!-- CUSTOM: Open WebUI logo watermark removed (Karix branding, LICENSE ≤50-user clause) -->
 		</UserSettingSection>
 
 		<SponsorNotice />

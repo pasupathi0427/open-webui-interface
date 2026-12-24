@@ -6,6 +6,7 @@
 	import ConnectionLabel from './ConnectionLabel.svelte'; // CUSTOM
 	import { hasConnectionLabel } from '$lib/apis/modelGroups'; // CUSTOM
 	import { WEBUI_BASE_URL } from '$lib/constants';
+	import { brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 	import Switch from '$lib/components/common/Switch.svelte';
 	import SensitiveInput from '$lib/components/common/SensitiveInput.svelte';
 	import Cog6 from '$lib/components/icons/Cog6.svelte';
@@ -62,7 +63,7 @@
 			? config.profile_image_url.startsWith('/')
 				? `${WEBUI_BASE_URL}${config.profile_image_url}`
 				: config.profile_image_url
-			: `${WEBUI_BASE_URL}/static/favicon.png`}
+			: `${WEBUI_BASE_URL}${$brandLogoRounded}`}
 		alt=""
 		class="size-5 shrink-0 rounded-md object-cover"
 		class:opacity-50={!(config?.enable ?? true)}

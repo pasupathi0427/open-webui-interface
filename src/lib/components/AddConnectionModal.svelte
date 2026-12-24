@@ -22,6 +22,7 @@
 	import { compressImage } from '$lib/utils';
 	import { uploadFile } from '$lib/apis/files';
 	import { WEBUI_BASE_URL } from '$lib/constants';
+	import { brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 
 	export let onSubmit: Function = () => {};
 	export let onDelete: Function = () => {};
@@ -73,7 +74,7 @@
 		? profileImageUrl.startsWith('/')
 			? `${WEBUI_BASE_URL}${profileImageUrl}`
 			: profileImageUrl
-		: `${WEBUI_BASE_URL}/static/favicon.png`;
+		: `${WEBUI_BASE_URL}${$brandLogoRounded}`;
 
 	const profileImageHandler = async (event: Event) => {
 		const input = event.currentTarget as HTMLInputElement;

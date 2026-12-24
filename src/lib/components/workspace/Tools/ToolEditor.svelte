@@ -15,7 +15,7 @@
 	import VersionDiff from '$lib/components/workspace/common/VersionDiff.svelte';
 	import ToolHistory from './ToolHistory.svelte';
 	import { getToolHistoryDiff } from '$lib/apis/tools';
-	import { user } from '$lib/stores';
+	import { user, brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 	import { updateToolAccessGrants } from '$lib/apis/tools';
 
 	import { extractFrontmatter, formatSkillName, nameToId } from '$lib/utils';
@@ -128,7 +128,7 @@
 		? profileImageUrl.startsWith('/')
 			? `${WEBUI_BASE_URL}${profileImageUrl}`
 			: profileImageUrl
-		: `${WEBUI_BASE_URL}/static/favicon.png`;
+		: `${WEBUI_BASE_URL}${$brandLogoRounded}`;
 
 	const profileImageHandler = async (event: Event) => {
 		const input = event.currentTarget as HTMLInputElement;

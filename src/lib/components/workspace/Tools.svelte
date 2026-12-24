@@ -25,7 +25,7 @@
 	const i18n = getContext<typeof import('$lib/i18n').default>('i18n');
 	const { workspaceCounts } = getContext<WorkspaceContext>('workspace');
 
-	import { WEBUI_NAME, config, tools as _tools, user } from '$lib/stores';
+	import { WEBUI_NAME, config, tools as _tools, user, brandLogoRounded } from '$lib/stores'; // CUSTOM: Karix fallback icon
 
 	import {
 		createNewTool,
@@ -513,7 +513,7 @@
 										? tool.meta.profile_image_url.startsWith('/')
 											? `${WEBUI_BASE_URL}${tool.meta.profile_image_url}`
 											: tool.meta.profile_image_url
-										: `${WEBUI_BASE_URL}/static/favicon.png`}
+										: `${WEBUI_BASE_URL}${$brandLogoRounded}`}
 									alt=""
 									class="size-7 shrink-0 rounded-lg object-cover {tool.is_active
 										? ''
